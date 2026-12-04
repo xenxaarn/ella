@@ -9,7 +9,7 @@
 ### Install
 Boot the ISO to start a KDE Plasma live desktop; Ella's installer opens in Kitty. It supports UEFI and legacy BIOS; boot the ISO in the firmware mode you want installed.
 
-The installer only asks for a username and password. The disk (when only one is usable), computer name, language, keyboard, timezone and encryption get sensible defaults, shown on a review screen where you can change any of them before confirming. Disk encryption (LUKS2) is on by default and unlocks with your account password; you can turn it off or use a separate passphrase. The installer erases the selected disk and installs with Btrfs. Choose "Exit to live desktop" to close the installer without installing. Installation time depends on the computer and storage; the installer shows phase timings when it finishes. After installation, remove the media and press Enter to reboot.
+The installer asks for a username and password, picks the disk (it only asks when more than one is usable), then a simple yes/no on disk encryption (off by default; if you enable it, the disk unlocks with your account password or a separate passphrase). Computer name, language, keyboard and timezone get sensible defaults, shown on a review screen where you can change any of them before confirming. The installer erases the selected disk and installs with Btrfs. Choose "Exit to live desktop" to close the installer without installing. Installation time depends on the computer and storage; the installer shows phase timings when it finishes. After installation, remove the media and press Enter to reboot.
 
 ### Build the ISO
 ```
@@ -43,9 +43,6 @@ Open *Install Multimedia Codecs* from the app menu (or run `ella-codecs`). It en
 
 ### NVIDIA
 Not set up by default. After `ella-codecs`: `sudo dnf install akmod-nvidia`, wait for the module to build, then reboot. With Secure Boot on, enroll a key first (`kmodgenca` + `mokutil --import`) or the module won't load.
-
-### Disk encryption
-Optional, chosen in the installer (default: on). When enabled, you enter a LUKS2 passphrase at boot. TPM2 auto-unlock is not set up by default. Choosing no encryption skips the passphrase prompt but leaves data readable by anyone with the disk.
 
 ### Apps Pre-installed 
 

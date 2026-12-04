@@ -4,9 +4,9 @@
 - Start menu: Ella Menu, a Windows-like launcher.
 - Snapshots are now bootable: a "Ella snapshots" submenu is added to GRUB (grub-btrfs), so an earlier state can be booted directly.
 - Added `CONTRIBUTING.md`, `SECURITY.md` and `docs/architecture.md`.
-- Installer: simpler flow. Only username and password are asked; one review screen shows disk, language, keyboard, timezone and encryption with a "Change settings" option.
+- Installer: simpler flow. Only username and password are asked up front, plus a yes/no on encryption; one review screen shows disk, language, keyboard, timezone and encryption with a "Change settings" option.
 - Installer: a single usable disk is selected automatically; the erase confirmation still names the disk and defaults to "no".
-- Installer: encryption defaults to on, unlocked with the account password (a separate passphrase or no encryption is one menu choice away).
+- Installer: encryption is off by default and asked as a yes/no question; choosing yes unlocks with the account password or a separate passphrase.
 - Installer: usernames are lowercased for you; Esc or Ctrl-C backs out quietly instead of reporting a failure.
 - Installer: timezone is guessed from Fedora's geo-IP service (falls back to the live session's timezone when offline).
 

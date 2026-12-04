@@ -25,7 +25,7 @@ NEW_HOSTNAME="ella"
 NEW_USER=""
 USER_PASS=""
 LUKS_PASS=""
-ENCRYPT=1
+ENCRYPT=0
 LUKS_SAME=1
 LUKS_SEP=""
 ROOTDEV=""
@@ -196,9 +196,9 @@ find_source() {
 
 # ---------------------------------------------------------------- prompts
 #
-# Default path: welcome -> username -> password -> review -> confirm.
-# Everything else (disk when there is only one, hostname, language, keyboard,
-# timezone, encryption) gets a sensible default and can be changed from the
+# Default path: welcome -> username -> password -> disk -> encryption -> review -> confirm.
+# The disk is chosen automatically when only one is usable; hostname, language,
+# keyboard and timezone get sensible defaults. Everything is editable from the
 # review screen.
 
 fail_msg() { gum style --foreground 196 "$*"; }
@@ -280,24 +280,27 @@ pick_timezone() {
 
 pick_encryption() {
   local c
-  c=$(gum choose --header "Encrypt the disk? (protects your files if the computer is lost)" \
-    "Yes, unlock with my account password" \
-    "Yes, use a separate passphrase" \
-    "No encryption") || return 1
-  case $c in
-  "Yes, unlock"*)
-    ENCRYPT=1
-    LUKS_SAME=1
-    ;;
-  "Yes, use"*)
-    LUKS_SEP=$(ask_password "Choose a disk encryption passphrase") || return 1
-    ENCRYPT=1
-    LUKS_SAME=0
-    ;;
-  *)
+  if ! gum confirm --default=false \
+    --affirmative "Yes, encrypt" --negative "No, skip" \
+    "Encrypt the disk? (protects your files if the computer is lost)"; then
     ENCRYPT=0
     LUKS_SAME=1
     LUKS_SEP=""
+    return 0
+  fi
+  c=$(gum choose --header "How should the disk be unlocked at boot?" \
+    "With my account password" \
+    "With a separate passphrase") || return 1
+  case $c in
+  "With my account password")
+    ENCRYPT=1
+    LUKS_SAME=1
+    LUKS_SEP=""
+    ;;
+  *)
+    LUKS_SEP=$(ask_password "Choose a disk encryption passphrase") || return 1
+    ENCRYPT=1
+    LUKS_SAME=0
     ;;
   esac
 }
@@ -387,7 +390,7 @@ prompts() {
 
   # Defaults for everything that doesn't need a question.
   NEW_HOSTNAME="ella"
-  ENCRYPT=1
+  ENCRYPT=0
   LUKS_SAME=1
   LUKS_SEP=""
   KB_LAYOUT=$(detect_keyboard)
@@ -395,6 +398,7 @@ prompts() {
 
   ask_account || exit 0
   pick_disk || exit 0
+  pick_encryption || exit 0
 
   # One review screen; the erase confirmation is the only way forward.
   while true; do
