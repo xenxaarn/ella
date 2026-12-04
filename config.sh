@@ -78,6 +78,27 @@ for lnf in /usr/share/plasma/look-and-feel/*/contents/defaults; do
   fi
 done
 
+# Ella Menu (xenxaarn/menu-11-next), the default launcher.
+menu_rev=7f8acc6071a98c7dba29e9d0fddf59464169af2a
+menu_tmp=$(mktemp -d)
+curl -fsSL "https://codeload.github.com/xenxaarn/menu-11-next/tar.gz/${menu_rev}" |
+  tar -xz -C "$menu_tmp" --strip-components=1
+menu_dir=/usr/share/plasma/plasmoids/org.ella.menu
+install -d "$menu_dir"
+cp -r "$menu_tmp/metadata.json" "$menu_tmp/contents" "$menu_tmp/NOTICE.md" "$menu_dir/"
+rm -rf "$menu_tmp"
+{ grep -rlF 'org.kde.plasma.kickoff' /usr/share/plasma --include='*.js' || true; } |
+  while read -r js; do
+    case $js in */plasmoidsetupscripts/*) continue ;; esac
+    sed -i --follow-symlinks 's/org\.kde\.plasma\.kickoff/org.ella.menu/g' "$js"
+  done
+for lnf in /usr/share/plasma/look-and-feel/*/contents; do
+  [ -d "$lnf" ] || continue
+  mkdir -p "$lnf/plasmoidsetupscripts"
+  printf 'applet.currentConfigGroup = ["General"];\napplet.writeConfig("icon", "ella");\n' \
+    >"$lnf/plasmoidsetupscripts/org.ella.menu.js"
+done
+
 # Bootable snapshots: grub-btrfs adds a snapshots submenu to GRUB (GPL-3.0), pinned.
 grub_btrfs_rev=38cd2fa419e4c1c0f1e345a374b37c040c170047
 grub_btrfs_tmp=$(mktemp -d)
