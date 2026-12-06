@@ -2,7 +2,11 @@
 # Boot-test an Ella ISO in QEMU: boot the live ISO, install it unattended onto a
 # blank disk, then boot the installed system and wait for the graphical target.
 #
-#   tools/boot-test.sh ISO [uefi|uefi-nosb|bios]     (default: uefi, Secure Boot on)
+#   tools/boot-test.sh ISO [uefi|uefi-nosb|bios|diag]   (default: uefi, Secure Boot on)
+#
+# If the live system does not start the installer, a diagnostic boot follows: the
+# ISO's own kernel and initrd are booted directly with a serial console, so the
+# log shows what the live system did. 'diag' runs only that.
 #
 # Needs qemu-system-x86_64, qemu-img and (for UEFI) OVMF firmware. Uses KVM if
 # /dev/kvm is writable, otherwise slow software emulation (raise the timeouts).
@@ -49,7 +53,7 @@ uefi | uefi-nosb)
     exit 2
   }
   ;;
-bios) ;;
+bios | diag) ;;
 *)
   echo "unknown mode: $mode" >&2
   exit 2
@@ -67,7 +71,7 @@ else
 fi
 base=(qemu-system-x86_64 -machine "q35,smm=on" -m "$RAM_MB" -smp 2 "${accel[@]}"
   -display none -vga std -nic none -no-reboot -monitor "unix:$WORK/mon.sock,server,nowait")
-if [[ $mode != bios ]]; then
+if [[ $mode != bios && $mode != diag ]]; then
   cp "$vars" "$WORK/vars.fd"
   base+=(-global "driver=cfi.pflash01,property=secure,value=on"
     -drive "if=pflash,format=raw,unit=0,file=$code,readonly=on"
@@ -138,14 +142,75 @@ wait_for() {
   return 1
 }
 
+# diag_boot: boot the ISO's kernel and initrd directly (SeaBIOS, so no Secure Boot
+# check) with the console on the serial port, and print what the live system did.
+diag_boot() {
+  local d=$WORK/isoboot cfg line kpath ipath cmd
+  echo "==> diagnostic boot (kernel and initrd from the ISO, serial console on)"
+  command -v xorriso >/dev/null || {
+    echo "    xorriso is not installed, skipping" >&2
+    return 0
+  }
+  mkdir -p "$d"
+  xorriso -osirrox on -indev "$iso" -extract /boot "$d" >/dev/null 2>&1 || {
+    echo "    could not read /boot from the ISO" >&2
+    return 0
+  }
+  cfg=$(find "$d" -name grub.cfg | head -n 1)
+  [[ -n $cfg ]] || {
+    echo "    no grub.cfg in the ISO" >&2
+    return 0
+  }
+  line=$(grep -m1 -E '^[[:space:]]*linux[[:space:]]' "$cfg" || true)
+  kpath=$(awk '{ print $2 }' <<<"$line" | sed 's/^([^)]*)//')
+  ipath=$(grep -m1 -E '^[[:space:]]*initrd[[:space:]]' "$cfg" | awk '{ print $2 }' | sed 's/^([^)]*)//' || true)
+  cmd=$(awk '{ $1 = ""; $2 = ""; sub(/^ +/, ""); print }' <<<"$line")
+  if [[ ! -f $d${kpath#/boot} || ! -f $d${ipath#/boot} ]]; then
+    echo "    kernel/initrd from grub.cfg not found in the ISO: '$kpath' '$ipath'" >&2
+    return 0
+  fi
+  echo "    kernel command line: $cmd"
+  qemu-img create -q -f qcow2 "$WORK/diag.qcow2" 20G
+  phase=diag
+  qemu-system-x86_64 -machine q35 -m "$RAM_MB" -smp 2 "${accel[@]}" -display none -vga std -nic none \
+    -no-reboot -monitor "unix:$WORK/mon.sock,server,nowait" \
+    -kernel "$d${kpath#/boot}" -initrd "$d${ipath#/boot}" \
+    -append "$cmd console=ttyS0 loglevel=7 systemd.show_status=1" \
+    -drive "file=$WORK/diag.qcow2,if=none,id=d0,format=qcow2" -device virtio-blk-pci,drive=d0 \
+    -drive "file=$iso,media=cdrom,readonly=on,if=none,id=cd0" -device ide-cd,drive=cd0 \
+    -smbios "type=11,value=io.systemd.credential.binary:ella.autoinstall=$cred" \
+    -serial "file:$WORK/diag.log" &
+  pid=$!
+  wait_for "$WORK/diag.log" "${DIAG_TIMEOUT:-420}" 'ELLA-AUTOINSTALL: (start|OK|FAILED)' || true
+  shot diag-end
+  cleanup
+  pid=""
+  local clean
+  clean=$(sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$WORK/diag.log" | tr -d '\r\000')
+  echo "--- diagnostic boot: lines mentioning ella, failures, emergency mode, targets"
+  grep -aiE 'ella|fail|emergency|dracut|panic|Reached target|login:' <<<"$clean" | tail -n 60 || true
+  echo "--- diagnostic boot: last 80 lines"
+  tail -n 80 <<<"$clean"
+}
+
 fail() {
   shot "${phase}-fail"
   echo "FAIL ($mode): $1" >&2
   echo "--- last lines of $2" >&2
   tail -n 60 "$2" >&2 || true
   echo "logs kept in $WORK" >&2
+  if [[ $phase == p1 ]]; then
+    cleanup
+    pid=""
+    diag_boot || true
+  fi
   exit 1
 }
+
+if [[ $mode == diag ]]; then
+  diag_boot
+  exit 0
+fi
 
 # ---- phase 1: live ISO -> unattended install
 echo "==> [$mode] phase 1: boot the ISO and install (timeout ${INSTALL_TIMEOUT}s)"

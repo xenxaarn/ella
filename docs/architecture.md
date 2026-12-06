@@ -41,5 +41,7 @@ hides the interactive installer's autostart. Progress goes to the first serial p
 `tools/boot-test.sh ISO [uefi|uefi-nosb|bios]` uses this in CI: boot the ISO in
 QEMU with 4 GiB RAM, install onto a blank disk, then boot the installed system
 (UEFI mode runs with Secure Boot enforced) and wait for the graphical target.
+If the installer never starts, it boots the ISO's own kernel directly with a serial
+console (`boot-test.sh ISO diag` does only that) and prints what the live system did.
 `tools/test-installer.sh` unit-tests the config parsing and helpers; it runs
 from `tools/lint.sh`.
