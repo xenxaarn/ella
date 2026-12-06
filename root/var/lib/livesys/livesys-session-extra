@@ -21,7 +21,7 @@ cat >/etc/xdg/autostart/ella-installer.desktop <<'EOT'
 Type=Application
 Name=Install Ella
 Comment=Install Ella to disk
-Exec=kitty --title="Install Ella" /usr/bin/ella-install
+Exec=sh -c "test -e /run/ella-autoinstall || exec kitty --title='Install Ella' /usr/bin/ella-install"
 Icon=system-software-install
 Terminal=false
 OnlyShowIn=KDE;

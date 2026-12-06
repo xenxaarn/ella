@@ -9,7 +9,8 @@ and boxbuild options. A full build needs root and produces an ISO in `output/`.
 
 ## Before opening a pull request
 
-- Run `./tools/lint.sh` (shellcheck + KIWI schema validation).
+- Run `./tools/lint.sh` (shellcheck, installer unit tests, KIWI schema validation).
+- To boot-test a built ISO locally: `./tools/boot-test.sh output/<name>.iso [uefi|bios]` (needs QEMU and OVMF).
 - Add a `CHANGELOG.md` entry under *Unreleased* for user-visible changes.
 - Keep the image minimal: add a package only when it is needed.
 

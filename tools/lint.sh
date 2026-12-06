@@ -13,6 +13,9 @@ shellcheck -S warning build.sh config.sh tools/*.sh root/usr/libexec/ella-brandi
 	root/usr/bin/ella-install root/usr/bin/ella-codecs root/usr/libexec/ella/* root/var/lib/livesys/livesys-session-extra
 shellcheck -s sh root/etc/fstab.script root/etc/profile.d/editor.sh
 
+echo "==> installer unit tests"
+./tools/test-installer.sh
+
 echo "==> Ella.kiwi"
 python3 - <<'PY'
 import sys

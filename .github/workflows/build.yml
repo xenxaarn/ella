@@ -66,6 +66,48 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+      - name: Install QEMU and OVMF
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+          ls -l /dev/kvm || echo "no /dev/kvm: boot tests fall back to slow emulation"
+
+      - name: Boot test (UEFI, Secure Boot)
+        timeout-minutes: 60
+        env:
+          WORK: /mnt/ella-test/uefi
+          INSTALL_TIMEOUT: '2400'
+          BOOT_TIMEOUT: '1200'
+        run: |
+          sudo mkdir -p /mnt/ella-test && sudo chown "$USER" /mnt/ella-test
+          ./tools/boot-test.sh /mnt/ella-out/dist/Ella-x86_64.iso uefi
+
+      - name: Boot test (legacy BIOS)
+        timeout-minutes: 60
+        env:
+          WORK: /mnt/ella-test/bios
+          INSTALL_TIMEOUT: '2400'
+          BOOT_TIMEOUT: '1200'
+        run: ./tools/boot-test.sh /mnt/ella-out/dist/Ella-x86_64.iso bios
+
+      - name: Upload boot-test logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: boot-test-logs
+          path: |
+            /mnt/ella-test/*/*.log
+            /mnt/ella-test/*/install.conf
+          if-no-files-found: ignore
+          retention-days: 7
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: iso

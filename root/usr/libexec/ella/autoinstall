@@ -1,0 +1,24 @@
+#!/bin/bash
+# Unattended install for VMs and CI. Started by ella-autoinstall.service only
+# when the VM was given the systemd credential "ella.autoinstall" (QEMU:
+# -smbios type=11,value=io.systemd.credential.binary:ella.autoinstall=<base64>).
+# The credential is an ella-install --config file. Progress goes to the first
+# serial port (if any) so the host can follow it.
+set -u
+
+conf=${CREDENTIALS_DIRECTORY:-/nonexistent}/ella.autoinstall
+[[ -s $conf ]] || exit 0
+
+if [[ -w /dev/ttyS0 ]]; then exec >/dev/ttyS0 2>&1; fi
+
+echo "ELLA-AUTOINSTALL: start"
+if /usr/bin/ella-install --unattended --config "$conf"; then
+  echo "ELLA-AUTOINSTALL: OK"
+  exit 0
+fi
+
+echo "ELLA-AUTOINSTALL: FAILED"
+tail -n 40 /tmp/ella-installer.log 2>/dev/null
+# Don't leave a CI VM hanging if the config asked for poweroff.
+if [[ $(sed -n 's/^AFTER=//p' "$conf") == poweroff ]]; then systemctl --no-block poweroff; fi
+exit 1

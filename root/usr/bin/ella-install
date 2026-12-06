@@ -12,6 +12,17 @@
 #
 # Dev override: ELLA_SRC=/some/rootfs uses that tree as the copy source.
 # Log: /tmp/ella-installer.log
+#
+# Unattended (VMs, CI): ella-install --unattended --config FILE. FILE holds
+# KEY=VALUE lines (values are literal, nothing is evaluated):
+#   USERNAME, PASSWORD   required
+#   ERASE=yes            required: confirms the disk will be erased
+#   DISK                 /dev/... or "auto" (only if exactly one disk is usable; default auto)
+#   HOSTNAME, LOCALE, KEYBOARD, TIMEZONE   defaults: ella, en_US.UTF-8, detected, UTC
+#   ENCRYPT=0|1, LUKS_PASSPHRASE   encryption (passphrase defaults to PASSWORD)
+#   CMDLINE_EXTRA        appended to the installed kernel command line
+#   AFTER=none|reboot|poweroff     what to do when done (default none)
+# /usr/libexec/ella/autoinstall runs this from a systemd credential in VMs.
 
 set -Eeuo pipefail
 
@@ -32,6 +43,13 @@ ROOTDEV=""
 TZ_NAME="UTC"
 KB_LAYOUT="us"
 LOCALE_NAME="en_US.UTF-8"
+UNATTENDED=0
+CONFIG=""
+AFTER="none"
+CMDLINE_EXTRA=""
+ERASE_OK=""
+CFG_DISK="auto"
+CFG_LUKS=""
 
 P_ESP="" P_BOOT="" P_ROOT=""
 LUKS_UUID="" BTRFS_UUID="" BOOT_UUID="" ESP_UUID=""
@@ -75,12 +93,22 @@ mark() {
 # Run a command inside the target root.
 chr() { chroot "$TARGET" "$@"; }
 
+# Bold line: gum when interactive, plain text when unattended.
+say() {
+  if ((UNATTENDED)); then echo "$*"; else gum style --bold "$*"; fi
+}
+
 step() {
   local title=$1 fn=$2
   STEP=$((STEP + 1))
   declare -fx "$fn"
-  gum spin --spinner dot --show-error --title "[$STEP/$TOTAL] $title" -- \
+  if ((UNATTENDED)); then
+    echo "[$STEP/$TOTAL] $title"
     bash -c "set -Eeuo pipefail; $fn"
+  else
+    gum spin --spinner dot --show-error --title "[$STEP/$TOTAL] $title" -- \
+      bash -c "set -Eeuo pipefail; $fn"
+  fi
   mark "$title"
 }
 
@@ -149,7 +177,7 @@ cleanup() {
     tail -n 25 "$LOG" 2>/dev/null | sed 's/^/  /'
     echo
     echo "Full log: $LOG"
-    if [[ -t 0 ]]; then read -r -p "Press Enter to close. " _ || true; fi
+    if ((!UNATTENDED)) && [[ -t 0 ]]; then read -r -p "Press Enter to close. " _ || true; fi
   fi
   exit "$rc"
 }
@@ -167,7 +195,9 @@ preflight() {
   else
     BOOT_MODE=bios
   fi
-  command -v gum >/dev/null || die "gum is not installed."
+  if ((!UNATTENDED)); then command -v gum >/dev/null || die "gum is not installed."; fi
+  exec 9>/run/ella-install.lock
+  flock -n 9 || die "another ella-install is already running."
   local c
   for c in sgdisk cryptsetup rsync mkfs.fat mkfs.ext4 mkfs.btrfs blkid wipefs blockdev partx \
     udevadm lsblk findmnt chroot grub2-install; do
@@ -192,6 +222,101 @@ find_source() {
     die "can't find the pristine live image (/run/rootfsbase). Is this the Ella live ISO?"
   fi
   [[ -d $SRC/usr/lib/modules ]] || die "copy source $SRC has no /usr/lib/modules"
+}
+
+# ---------------------------------------------------------------- unattended
+
+usage() {
+  echo "Usage: ella-install                          interactive installer"
+  echo "       ella-install --unattended --config FILE   no prompts (VMs, CI); see the header of this script"
+}
+
+parse_args() {
+  while (($#)); do
+    case $1 in
+    --unattended) UNATTENDED=1 ;;
+    --config)
+      CONFIG=${2:?--config needs a file}
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "unknown option: $1" ;;
+    esac
+    shift
+  done
+  if ((UNATTENDED)) && [[ -z $CONFIG ]]; then die "--unattended needs --config FILE"; fi
+  return 0
+}
+
+# Read KEY=VALUE lines. Values are taken literally. Error messages name the key,
+# never the value, so passwords stay out of logs.
+load_config() {
+  local f=$1 line key val
+  [[ -r $f ]] || die "can't read config file $f"
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ -z $line || $line == \#* ]] && continue
+    [[ $line == *=* ]] || die "bad config line (want KEY=VALUE)"
+    key=${line%%=*}
+    val=${line#*=}
+    case $key in
+    USERNAME) NEW_USER=$val ;;
+    PASSWORD) USER_PASS=$val ;;
+    ERASE) ERASE_OK=$val ;;
+    DISK) CFG_DISK=$val ;;
+    HOSTNAME) NEW_HOSTNAME=$val ;;
+    LOCALE) LOCALE_NAME=$val ;;
+    KEYBOARD) KB_LAYOUT=$val ;;
+    TIMEZONE) TZ_NAME=$val ;;
+    ENCRYPT) ENCRYPT=$val ;;
+    LUKS_PASSPHRASE) CFG_LUKS=$val ;;
+    CMDLINE_EXTRA) CMDLINE_EXTRA=$val ;;
+    AFTER) AFTER=$val ;;
+    *) die "unknown config key: $key" ;;
+    esac
+  done <"$f"
+}
+
+# Validate what load_config read and resolve the disk. Same rules as the prompts.
+apply_config() {
+  local disks
+  valid_username "$NEW_USER" || die "config: USERNAME is empty, taken or not allowed"
+  [[ -n $USER_PASS ]] || die "config: PASSWORD is empty"
+  valid_hostname "$NEW_HOSTNAME" || die "config: HOSTNAME is not valid"
+  [[ $ERASE_OK == yes ]] || die "config: ERASE=yes is required (the disk will be erased)"
+  [[ $ENCRYPT == 0 || $ENCRYPT == 1 ]] || die "config: ENCRYPT must be 0 or 1"
+  case $AFTER in none | reboot | poweroff) ;; *) die "config: AFTER must be none, reboot or poweroff" ;; esac
+  [[ $LOCALE_NAME =~ ^[A-Za-z0-9_.@-]+$ ]] || die "config: LOCALE is not valid"
+  [[ -z $KB_LAYOUT || $KB_LAYOUT =~ ^[A-Za-z0-9_,:-]+$ ]] || die "config: KEYBOARD is not valid"
+  [[ $TZ_NAME =~ ^[A-Za-z0-9_+/-]+$ && -e /usr/share/zoneinfo/$TZ_NAME ]] || die "config: TIMEZONE is not valid"
+  [[ $CMDLINE_EXTRA =~ ^[A-Za-z0-9_.=,:/\ -]*$ ]] || die "config: CMDLINE_EXTRA has characters that are not allowed"
+  [[ -n $KB_LAYOUT ]] || KB_LAYOUT=$(detect_keyboard)
+
+  disks=$(list_disks)
+  [[ -n $disks ]] || die "no usable disk found (need >= ${MIN_DISK_GIB} GiB, not the live USB)."
+  if [[ $CFG_DISK == auto ]]; then
+    (($(wc -l <<<"$disks") == 1)) || die "config: DISK=auto needs exactly one usable disk; set DISK=/dev/..."
+    DISK=${disks%% *}
+  else
+    awk -v d="$CFG_DISK" '$1 == d { f = 1 } END { exit !f }' <<<"$disks" ||
+      die "config: DISK $CFG_DISK is not a usable disk (too small, read-only or the live media)"
+    DISK=$CFG_DISK
+  fi
+
+  if ((ENCRYPT)); then
+    if [[ -n $CFG_LUKS ]]; then
+      LUKS_SAME=0
+      LUKS_PASS=$CFG_LUKS
+    else
+      LUKS_SAME=1
+      LUKS_PASS=$USER_PASS
+    fi
+  else
+    LUKS_PASS=""
+  fi
+  CFG_LUKS=""
 }
 
 # ---------------------------------------------------------------- prompts
@@ -319,7 +444,7 @@ detect_timezone() {
 
 detect_keyboard() {
   local kb
-  kb=$(localectl status 2>/dev/null | awk '/X11 Layout/ { print $3 }')
+  kb=$(localectl status 2>/dev/null | awk '/X11 Layout/ { print $3 }' || true)
   echo "${kb:-us}"
 }
 
@@ -494,8 +619,9 @@ s_format() {
 }
 
 copy_system() {
-  local rc=0
-  rsync -aAXH --numeric-ids -x --no-inc-recursive --info=progress2 \
+  local rc=0 prog=--info=progress2
+  if ((UNATTENDED)); then prog=--info=stats1; fi
+  rsync -aAXH --numeric-ids -x --no-inc-recursive "$prog" \
     --exclude='/dev/*' --exclude='/proc/*' --exclude='/sys/*' --exclude='/run/*' \
     --exclude='/tmp/*' --exclude='/var/tmp/*' --exclude='/mnt/*' --exclude='/media/*' \
     --exclude='/lost+found' --exclude='/etc/machine-id' --exclude='/etc/fstab' \
@@ -553,6 +679,7 @@ EOF
     CMDLINE="root=UUID=$BTRFS_UUID rootflags=subvol=@ rhgb quiet"
   fi
 
+  CMDLINE="$CMDLINE${CMDLINE_EXTRA:+ $CMDLINE_EXTRA}"
   mkdir -p "$TARGET/etc/kernel/install.d" "$TARGET/etc/dracut.conf.d" "$TARGET/etc/default"
   echo "$CMDLINE" >"$TARGET/etc/kernel/cmdline"
   ln -sf /dev/null "$TARGET/etc/kernel/install.d/51-dracut-rescue.install"
@@ -681,9 +808,19 @@ s_finish() {
 
 main() {
   trap cleanup EXIT
+  parse_args "$@"
   preflight "$@"
   find_source
-  prompts
+  if ((UNATTENDED)); then
+    NEW_HOSTNAME=${NEW_HOSTNAME:-ella}
+    TZ_NAME=UTC
+    KB_LAYOUT=""
+    ENCRYPT=0
+    load_config "$CONFIG"
+    apply_config
+  else
+    prompts
+  fi
 
   if [[ $BOOT_MODE == uefi ]]; then
     P_ESP=$(part_path "$DISK" 1)
@@ -693,14 +830,14 @@ main() {
   P_BOOT=$(part_path "$DISK" 2)
   P_ROOT=$(part_path "$DISK" 3)
   if ((ENCRYPT)); then ROOTDEV="/dev/mapper/$CRYPT"; else ROOTDEV=$P_ROOT; fi
-  export ENCRYPT ROOTDEV DISK P_ESP P_BOOT P_ROOT BOOT_MODE TARGET CRYPT LOG NEW_HOSTNAME NEW_USER TZ_NAME KB_LAYOUT LOCALE_NAME
+  export ENCRYPT ROOTDEV DISK P_ESP P_BOOT P_ROOT BOOT_MODE TARGET CRYPT LOG NEW_HOSTNAME NEW_USER TZ_NAME KB_LAYOUT LOCALE_NAME CMDLINE_EXTRA UNATTENDED
   export LUKS_PASS USER_PASS SRC
   export -f run chr
 
   SECONDS=0
   T0=0
-  clear
-  gum style --bold "Installing to $DISK"
+  if ((!UNATTENDED)); then clear; fi
+  say "Installing to $DISK"
 
   step "Partitioning" s_partition
   if ((ENCRYPT)); then CRYPT_OPEN=1; fi
@@ -722,7 +859,7 @@ main() {
   export LUKS_UUID BTRFS_UUID BOOT_UUID ESP_UUID
 
   STEP=$((STEP + 1))
-  gum style --bold "[$STEP/$TOTAL] Copying system"
+  say "[$STEP/$TOTAL] Copying system"
   copy_system
   mark "Copying system"
 
@@ -732,6 +869,15 @@ main() {
   CRYPT_OPEN=0
 
   local elapsed=$SECONDS
+  if ((UNATTENDED)); then
+    echo "Done in $(fmt_dur "$elapsed")"
+    printf '%s\n' "${TIMES[@]}"
+    case $AFTER in
+    poweroff) systemctl --no-block poweroff ;;
+    reboot) systemctl --no-block reboot ;;
+    esac
+    return 0
+  fi
   gum style --border rounded --border-foreground 46 --padding "1 3" --margin "1 0" --bold \
     "Done in $(fmt_dur "$elapsed")" "" "${TIMES[@]}" "" "Remove the install media before rebooting."
   read -r -p "Press Enter to reboot." _

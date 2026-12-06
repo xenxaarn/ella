@@ -25,6 +25,7 @@ systemctl enable \
   fstrim.timer \
   snapper-cleanup.timer \
   ella-snapper-setup.service \
+  ella-autoinstall.service \
   ella-btrfs-scrub.timer \
   ella-branding.service \
   ella-branding.path
@@ -139,5 +140,5 @@ for f in /usr/share/applications/liveinst.desktop /usr/share/applications/org.fe
   fi
 done
 
-chmod 0755 /usr/bin/ella-install /usr/bin/ella-codecs
+chmod 0755 /usr/bin/ella-install /usr/bin/ella-codecs /usr/libexec/ella/autoinstall
 echo "Ella image configuration complete"
