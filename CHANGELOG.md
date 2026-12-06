@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Installer: `--unattended --config FILE` mode, and `ella-autoinstall.service` which runs it inside a VM when given the `ella.autoinstall` systemd credential.
+- Installer: `--unattended --config FILE` mode, and `ella-autoinstall.service` which runs it inside a VM when the install config is passed as an SMBIOS OEM string.
 - CI: the ISO is boot-tested in QEMU (UEFI with Secure Boot, and legacy BIOS): unattended install, then boot of the installed system. Installer helpers and config parsing have unit tests (`tools/test-installer.sh`).
 - README: download link, hardware requirements, Secure Boot status, and the full pre-installed package lists.
 - Start menu: Ella Menu, a Windows-like launcher.

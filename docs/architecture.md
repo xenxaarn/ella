@@ -30,11 +30,13 @@ mirrors those snapshots into a GRUB submenu so an earlier state can be booted.
 `ella-install --unattended --config FILE` skips every prompt; the header of
 `root/usr/bin/ella-install` lists the `KEY=VALUE` options (`ERASE=yes` is
 mandatory). In a VM, `ella-autoinstall.service` runs it when the guest was
-started with the systemd credential `ella.autoinstall` (QEMU:
-`-smbios type=11,value=io.systemd.credential.binary:ella.autoinstall=<base64>`).
-The unit is skipped on real hardware (`ConditionVirtualization=vm`) and when
-the credential is absent, and it hides the interactive installer's autostart.
-Progress goes to the first serial port.
+started with an install config as an SMBIOS OEM string
+(QEMU: `-smbios type=11,value=io.systemd.credential.binary:ella.autoinstall=<base64>`).
+It reads the raw DMI table (`/sys/firmware/dmi/tables/DMI`) because
+`/sys/firmware/dmi/entries` needs the dmi-sysfs module, which may not be
+loaded; a systemd credential of the same name works too. The unit is skipped on
+real hardware (`ConditionVirtualization=vm`), does nothing without a config, and
+hides the interactive installer's autostart. Progress goes to the first serial port.
 
 `tools/boot-test.sh ISO [uefi|uefi-nosb|bios]` uses this in CI: boot the ISO in
 QEMU with 4 GiB RAM, install onto a blank disk, then boot the installed system

@@ -1,14 +1,34 @@
 #!/bin/bash
-# Unattended install for VMs and CI. Started by ella-autoinstall.service only
-# when the VM was given the systemd credential "ella.autoinstall" (QEMU:
-# -smbios type=11,value=io.systemd.credential.binary:ella.autoinstall=<base64>).
-# The credential is an ella-install --config file. Progress goes to the first
+# Unattended install for VMs and CI, started by ella-autoinstall.service.
+# Does nothing unless the VM was given an install config, which is read from
+#   1. the systemd credential "ella.autoinstall", or
+#   2. an SMBIOS OEM string (read from the raw DMI table; QEMU: -smbios type=11,value=io.systemd.credential.binary:ella.autoinstall=<base64>).
+# The config is an ella-install --config file. Progress goes to the first
 # serial port (if any) so the host can follow it.
 set -u
 
-conf=${CREDENTIALS_DIRECTORY:-/nonexistent}/ella.autoinstall
+conf=/run/ella-autoinstall.conf
+trap 'rm -f "$conf"' EXIT
+
+(
+  umask 077
+  if [[ -s ${CREDENTIALS_DIRECTORY:-/nonexistent}/ella.autoinstall ]]; then
+    cp "$CREDENTIALS_DIRECTORY/ella.autoinstall" "$conf"
+  else
+    # The raw SMBIOS table is always exposed; /sys/firmware/dmi/entries needs the
+    # dmi-sysfs module, which may not be loaded. Strings in it are NUL separated.
+    for f in /sys/firmware/dmi/tables/DMI /sys/firmware/dmi/entries/11-*/raw; do
+      [[ -r $f ]] || continue
+      LC_ALL=C tr '\0' '\n' <"$f" |
+        LC_ALL=C sed -n 's/.*io\.systemd\.credential\.binary:ella\.autoinstall=//p' |
+        base64 -d >"$conf" 2>/dev/null
+      [[ -s $conf ]] && break
+    done
+  fi
+)
 [[ -s $conf ]] || exit 0
 
+touch /run/ella-autoinstall # tells the live desktop not to open the interactive installer
 if [[ -w /dev/ttyS0 ]]; then exec >/dev/ttyS0 2>&1; fi
 
 echo "ELLA-AUTOINSTALL: start"

@@ -7,11 +7,13 @@
 # Needs qemu-system-x86_64, qemu-img and (for UEFI) OVMF firmware. Uses KVM if
 # /dev/kvm is writable, otherwise slow software emulation (raise the timeouts).
 # The VM gets 4 GiB RAM, matching the README's recommendation.
-# Serial logs are kept in $WORK (default: a temp dir) for debugging.
+# Serial logs and screenshots (PNG, taken every few minutes and on failure) are
+# kept in $WORK (default: a temp dir) for debugging.
 set -euo pipefail
 
 iso=${1:?usage: boot-test.sh ISO [uefi|uefi-nosb|bios]}
 mode=${2:-uefi}
+START_TIMEOUT=${START_TIMEOUT:-} # live ISO up and installer started (default: 600s with KVM, 2400s without)
 INSTALL_TIMEOUT=${INSTALL_TIMEOUT:-1800}
 BOOT_TIMEOUT=${BOOT_TIMEOUT:-900}
 RAM_MB=${RAM_MB:-4096}
@@ -55,9 +57,16 @@ bios) ;;
 esac
 
 # ---- common QEMU arguments
-if [[ -w /dev/kvm ]]; then accel=(-accel kvm -cpu host); else accel=(-accel tcg -cpu max); fi
+if [[ -w /dev/kvm ]]; then
+  accel=(-accel kvm -cpu host)
+  START_TIMEOUT=${START_TIMEOUT:-600}
+else
+  accel=(-accel tcg -cpu max)
+  START_TIMEOUT=${START_TIMEOUT:-2400}
+  echo "warning: no /dev/kvm, using slow emulation" >&2
+fi
 base=(qemu-system-x86_64 -machine "q35,smm=on" -m "$RAM_MB" -smp 2 "${accel[@]}"
-  -display none -vga std -nic none -no-reboot -monitor none)
+  -display none -vga std -nic none -no-reboot -monitor "unix:$WORK/mon.sock,server,nowait")
 if [[ $mode != bios ]]; then
   cp "$vars" "$WORK/vars.fd"
   base+=(-global "driver=cfi.pflash01,property=secure,value=on"
@@ -82,8 +91,35 @@ pid=""
 cleanup() { if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null || true; fi; }
 trap cleanup EXIT
 
+# shot NAME: save the guest screen as $WORK/NAME.png via the QEMU monitor.
+shot() {
+  [[ -S $WORK/mon.sock ]] || return 0
+  python3 - "$WORK/mon.sock" "$WORK/$1" <<'PYEOF' 2>/dev/null || true
+import os, socket, struct, sys, time, zlib
+sock, base = sys.argv[1], sys.argv[2]
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(10)
+s.connect(sock)
+time.sleep(0.3)
+s.recv(65536)
+s.sendall(f"screendump {base}.ppm\n".encode())
+time.sleep(2)
+d = open(base + ".ppm", "rb").read()
+parts = d.split(b"\n", 2)
+w, h = map(int, parts[1].split())
+px = parts[2]
+raw = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
+def chunk(t, b):
+    return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xFFFFFFFF)
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+open(base + ".png", "wb").write(png)
+os.remove(base + ".ppm")
+PYEOF
+}
+
 # wait_for LOG TIMEOUT REGEX [REGEX...]: succeed when all patterns appear in LOG,
 # fail when QEMU exits first (after a last look at the log) or on timeout.
+phase=p1
 wait_for() {
   local log=$1 timeout=$2 re missing t=0
   shift 2
@@ -97,11 +133,13 @@ wait_for() {
     fi
     sleep 5
     t=$((t + 5))
+    if ((t % 180 == 0)); then shot "${phase}-${t}s"; fi
   done
   return 1
 }
 
 fail() {
+  shot "${phase}-fail"
   echo "FAIL ($mode): $1" >&2
   echo "--- last lines of $2" >&2
   tail -n 60 "$2" >&2 || true
@@ -116,8 +154,11 @@ echo "==> [$mode] phase 1: boot the ISO and install (timeout ${INSTALL_TIMEOUT}s
   -smbios "type=11,value=io.systemd.credential.binary:ella.autoinstall=$cred" \
   -serial "file:$WORK/install.log" &
 pid=$!
+wait_for "$WORK/install.log" "$START_TIMEOUT" 'ELLA-AUTOINSTALL: start' ||
+  fail "the installer did not start within ${START_TIMEOUT}s: the live ISO did not boot, or ella-autoinstall.service did not find the config (see the screenshots)" "$WORK/install.log"
+echo "    live system is up, installer started"
 wait_for "$WORK/install.log" "$INSTALL_TIMEOUT" 'ELLA-AUTOINSTALL: (OK|FAILED)' ||
-  fail "no install result within ${INSTALL_TIMEOUT}s (is the ella.autoinstall credential reaching the guest?)" "$WORK/install.log"
+  fail "no install result within ${INSTALL_TIMEOUT}s" "$WORK/install.log"
 grep -aq 'ELLA-AUTOINSTALL: OK' "$WORK/install.log" || fail "installer reported failure" "$WORK/install.log"
 # AFTER=poweroff: QEMU exits by itself.
 for _ in {1..24}; do
@@ -130,6 +171,7 @@ pid=""
 echo "    installed OK"
 
 # ---- phase 2: boot the installed system (no ISO)
+phase=p2
 echo "==> [$mode] phase 2: boot the installed system (timeout ${BOOT_TIMEOUT}s)"
 patterns=('Reached target .*[Gg]raphical')
 [[ $mode == uefi ]] && patterns+=('Secure boot enabled')

@@ -1,15 +1,11 @@
 [Unit]
-Description=Ella unattended install (VM only, needs the ella.autoinstall credential)
+Description=Ella unattended install (VM only; does nothing without an install config)
 ConditionVirtualization=vm
 ConditionPathExists=/usr/bin/ella-install
-ConditionCredential=ella.autoinstall
 After=local-fs.target systemd-udevd.service
 
 [Service]
 Type=oneshot
-ImportCredential=ella.autoinstall
-# Tells the live desktop not to open the interactive installer as well.
-ExecStartPre=/usr/bin/touch /run/ella-autoinstall
 ExecStart=/usr/libexec/ella/autoinstall
 TimeoutStartSec=infinity
 
