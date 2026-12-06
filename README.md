@@ -2,9 +2,18 @@
 
 ***Ella*** is a minimal Fedora KDE Plasma desktop built with *KIWI NG*.
 
-![images](branding/scr1.png)
+![Ella installer](branding/scr1.png)
 
-![images](branding/scr2.png)
+![Ella live session](branding/scr2.png)
+
+### Download
+Get the ISO and `SHA256SUMS` from [Releases](https://github.com/xenxaarn/ella/releases), then check it with `sha256sum -c SHA256SUMS`. Or [build it yourself](#build-the-iso).
+
+### Requirements
+- x86_64 PC, UEFI or legacy BIOS.
+- Disk of 16 GiB or more (the installer erases the one you pick).
+- 4 GiB RAM or more recommended.
+- Secure Boot: supported, using Fedora's signed shim, GRUB and kernel. Out-of-tree modules such as NVIDIA need a key enrolled first (see [NVIDIA](#nvidia)).
 
 ### Install
 Boot the ISO to start a KDE Plasma live desktop; Ella's installer opens in Kitty. It supports UEFI and legacy BIOS; boot the ISO in the firmware mode you want installed.
@@ -44,9 +53,8 @@ Open *Install Multimedia Codecs* from the app menu (or run `ella-codecs`). It en
 ### NVIDIA
 Not set up by default. After `ella-codecs`: `sudo dnf install akmod-nvidia`, wait for the module to build, then reboot. With Secure Boot on, enroll a key first (`kmodgenca` + `mokutil --import`) or the module won't load.
 
-### Apps Pre-installed 
-
-- firefox
+### Pre-installed apps
+- Firefox
 - KDE Plasma
 - Dolphin (file manager)
 - Kate (text editor)
@@ -54,32 +62,35 @@ Not set up by default. After `ella-codecs`: `sudo dnf install akmod-nvidia`, wai
 - Spectacle (screenshots)
 - Kitty terminal
 - Gwenview (image viewer)
-- Celluloid (media player)
+- Celluloid and mpv (media players)
 - GParted and smartmontools
 - Gnote
 - KDE Discover software center
+- Flatpak (Flathub enabled)
+- Podman and Distrobox
 - neovim
 - btop
 - fastfetch
 
-### Dev tools Pre-installed
- - gcc
+### Pre-installed dev tools
+- gcc
 - gcc-c++
-- clang 
+- clang
 - clang-tools-extra
 - cmake
--  ninja-build
-- make 
-- gdb 
-- lldb 
-- valgrind 
+- ninja-build
+- make
+- gdb
+- lldb
+- valgrind
 - git
 - curl
+- wget
 - pkgconf-pkg-config
-- openssl-devel 
+- openssl-devel
 - python3
-- python3-pip 
-- python3-devel 
+- python3-pip
+- python3-devel
 
 ### License
 [MIT](LICENSE)

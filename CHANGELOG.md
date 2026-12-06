@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- README: download link, hardware requirements, Secure Boot status, and the full pre-installed package lists.
 - Start menu: Ella Menu, a Windows-like launcher.
 - Snapshots are now bootable: a "Ella snapshots" submenu is added to GRUB (grub-btrfs), so an earlier state can be booted directly.
 - Added `CONTRIBUTING.md`, `SECURITY.md` and `docs/architecture.md`.

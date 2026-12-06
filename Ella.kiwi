@@ -31,10 +31,6 @@
 		</source>
 	</repository>
 
-	<users>
-		<user name="root" groups="root" password="linux" home="/root" pwdformat="plain"/>
-	</users>
-
 	<preferences arch="x86_64">
 		<type image="iso"
 		      publisher="Ella" volid="Ella-Live-45" application_id="Ella-Live-45"
