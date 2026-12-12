@@ -80,7 +80,7 @@ for lnf in /usr/share/plasma/look-and-feel/*/contents/defaults; do
 done
 
 # Ella Menu (xenxaarn/menu-11-next), the default launcher.
-menu_rev=7f8acc6071a98c7dba29e9d0fddf59464169af2a
+menu_rev=3ee9177fa7f4943e4a6226f29603b385718b40ed
 menu_tmp=$(mktemp -d)
 curl -fsSL "https://codeload.github.com/xenxaarn/menu-11-next/tar.gz/${menu_rev}" |
   tar -xz -C "$menu_tmp" --strip-components=1
