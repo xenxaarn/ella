@@ -1,9 +1,14 @@
 # Changelog
 
 ## Unreleased
+
+## 0.4
 - Installer: `--unattended --config FILE` mode, and `ella-autoinstall.service` which runs it inside a VM when the install config is passed as an SMBIOS OEM string.
 - CI: the ISO is boot-tested in QEMU (UEFI with Secure Boot, and legacy BIOS): unattended install, then boot of the installed system. Installer helpers and config parsing have unit tests (`tools/test-installer.sh`).
 - README: download link, hardware requirements, Secure Boot status, and the full pre-installed package lists.
+- Start menu: updated Ella Menu (menu-11-next `3ee9177`), fixing the launcher's menu alignment.
+
+## 0.3
 - Start menu: Ella Menu, a Windows-like launcher.
 - Snapshots are now bootable: a "Ella snapshots" submenu is added to GRUB (grub-btrfs), so an earlier state can be booted directly.
 - Added `CONTRIBUTING.md`, `SECURITY.md` and `docs/architecture.md`.
