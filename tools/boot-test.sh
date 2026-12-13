@@ -67,6 +67,11 @@ if [[ -w /dev/kvm ]]; then
   START_TIMEOUT=${START_TIMEOUT:-600}
 else
   if [[ $KVM_REQUIRED == 1 ]]; then
+    {
+      echo "FAIL ($mode): /dev/kvm is not writable and KVM_REQUIRED=1."
+      ls -l /dev/kvm 2>&1 || true
+      id
+    } >"$WORK/summary.txt" 2>&1
     echo "FAIL ($mode): /dev/kvm is not writable and KVM_REQUIRED=1." >&2
     echo "  Boot tests under software emulation take hours and time out; fix the runner instead." >&2
     echo "  Locally: unset KVM_REQUIRED (or set 0) to fall back to slow emulation." >&2

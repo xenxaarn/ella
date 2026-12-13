@@ -71,11 +71,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso
 
-      - name: Require KVM
+      - name: Enable KVM
         run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+          test -w /dev/kvm || sudo chmod 666 /dev/kvm
           ls -l /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-          echo "EL_GROUP=$(stat -c %G /dev/kvm)  EL_MODE=$(stat -c %a /dev/kvm)  user=$(id -un)"
 
       - name: Boot test (UEFI, Secure Boot)
         id: uefi
