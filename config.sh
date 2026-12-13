@@ -79,6 +79,14 @@ for lnf in /usr/share/plasma/look-and-feel/*/contents/defaults; do
   fi
 done
 
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+  kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key TerminalApplication konsole
+  kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key TerminalService konsole.desktop
+else
+  printf '\n[General]\nTerminalApplication=konsole\nTerminalService=konsole.desktop\n' \
+    >>/etc/xdg/kdeglobals
+fi
+
 # Ella Menu (xenxaarn/menu-11-next), the default launcher.
 menu_rev=3ee9177fa7f4943e4a6226f29603b385718b40ed
 menu_tmp=$(mktemp -d)
