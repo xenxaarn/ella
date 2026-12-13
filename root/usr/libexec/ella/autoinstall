@@ -31,14 +31,18 @@ trap 'rm -f "$conf"' EXIT
 touch /run/ella-autoinstall # tells the live desktop not to open the interactive installer
 if [[ -w /dev/ttyS0 ]]; then exec >/dev/ttyS0 2>&1; fi
 
+after=$(sed -n 's/^AFTER=\(reboot\|poweroff\)$/\1/p' "$conf" | tail -n 1)
+sed -i '/^AFTER=\(reboot\|poweroff\)$/d' "$conf"
+
 echo "ELLA-AUTOINSTALL: start"
 if /usr/bin/ella-install --unattended --config "$conf"; then
   echo "ELLA-AUTOINSTALL: OK"
+  if [[ -n $after ]]; then systemctl --no-block "$after"; fi
   exit 0
 fi
 
 echo "ELLA-AUTOINSTALL: FAILED"
 tail -n 40 /tmp/ella-installer.log 2>/dev/null
 # Don't leave a CI VM hanging if the config asked for poweroff.
-if [[ $(sed -n 's/^AFTER=//p' "$conf") == poweroff ]]; then systemctl --no-block poweroff; fi
+if [[ $after == poweroff ]]; then systemctl --no-block poweroff; fi
 exit 1
