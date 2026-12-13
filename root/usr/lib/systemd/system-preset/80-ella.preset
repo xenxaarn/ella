@@ -1,0 +1,5 @@
+enable ella-autoinstall.service
+enable ella-branding.service
+enable ella-branding.path
+enable ella-snapper-setup.service
+enable ella-btrfs-scrub.timer

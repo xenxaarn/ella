@@ -137,6 +137,9 @@
 
 		<!-- Firmware, microcode, hardware support -->
 		<package name="linux-firmware"/>
+		<package name="intel-gpu-firmware"/>
+		<package name="amd-gpu-firmware"/>
+		<package name="nvidia-gpu-firmware"/>
 		<package name="amd-ucode-firmware"/>
 		<package name="microcode_ctl"/>
 		<namedCollection name="hardware-support"/>
