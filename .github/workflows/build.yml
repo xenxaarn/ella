@@ -123,17 +123,6 @@ jobs:
           name: ella-iso
           path: dist
 
-      - name: Size check
-        working-directory: dist
-        run: |
-          for f in *.iso; do
-            size=$(stat -c %s "$f")
-            if [ "$size" -ge 2147483648 ]; then
-              echo "::error::$f is $size bytes; GitHub release assets are limited to 2 GiB"
-              exit 1
-            fi
-          done
-
       - name: Sign checksums (optional, needs the GPG_PRIVATE_KEY secret)
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -149,12 +138,21 @@ jobs:
           gpg --batch --yes --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE:-}" \
             --armor --detach-sign dist/SHA256SUMS
 
+      # The ISO is over GitHub's 2 GiB asset limit, so it is hosted on
+      # SourceForge (upload it by hand). The release carries only the checksums.
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          SF_PROJECT: ${{ vars.SF_PROJECT }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
+          if [ -z "$SF_PROJECT" ]; then
+            echo "::error::set the SF_PROJECT repository variable to your SourceForge project name"
+            exit 1
+          fi
+          url="https://sourceforge.net/projects/$SF_PROJECT/files/$GITHUB_REF_NAME/"
+          gh release create "$GITHUB_REF_NAME" dist/SHA256SUMS* \
             --repo "$GITHUB_REPOSITORY" \
             --title "Ella $GITHUB_REF_NAME" \
+            --notes "Download the ISO: $url" \
             --generate-notes \
             --draft
