@@ -71,33 +71,48 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso
 
-      - name: Enable KVM
+      - name: Require KVM
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
-            sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm || true
-          ls -l /dev/kvm || echo "no /dev/kvm: boot tests fall back to slow emulation"
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          echo "EL_GROUP=$(stat -c %G /dev/kvm)  EL_MODE=$(stat -c %a /dev/kvm)  user=$(id -un)"
 
       - name: Boot test (UEFI, Secure Boot)
         id: uefi
-        timeout-minutes: 60
+        timeout-minutes: 80
         env:
           WORK: /mnt/ella-test/uefi
-          INSTALL_TIMEOUT: '1800'
-          BOOT_TIMEOUT: '1200'
+          KVM_REQUIRED: '1'
+          START_TIMEOUT: '900'
+          INSTALL_TIMEOUT: '2400'
+          BOOT_TIMEOUT: '900'
         run: |
           sudo mkdir -p /mnt/ella-test && sudo chown "$USER" /mnt/ella-test
           ./tools/boot-test.sh /mnt/ella-out/dist/Ella-x86_64.iso uefi
 
       - name: Boot test (legacy BIOS)
         if: ${{ !cancelled() && steps.uefi.conclusion != 'skipped' }}
-        timeout-minutes: 60
+        timeout-minutes: 80
         env:
           WORK: /mnt/ella-test/bios
-          INSTALL_TIMEOUT: '1800'
-          BOOT_TIMEOUT: '1200'
+          KVM_REQUIRED: '1'
+          START_TIMEOUT: '900'
+          INSTALL_TIMEOUT: '2400'
+          BOOT_TIMEOUT: '900'
         run: ./tools/boot-test.sh /mnt/ella-out/dist/Ella-x86_64.iso bios
+
+      - name: Boot-test summary
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s nullglob
+          for f in /mnt/ella-test/*/summary.txt; do
+            {
+              echo "### $(basename "$(dirname "$f")")"
+              echo '```'
+              cat "$f"
+              echo '```'
+            } >>"$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Upload boot-test logs
         if: ${{ !cancelled() }}
@@ -107,6 +122,7 @@ jobs:
           path: |
             /mnt/ella-test/*/*.log
             /mnt/ella-test/*/*.png
+            /mnt/ella-test/*/summary.txt
             /mnt/ella-test/*/install.conf
           if-no-files-found: ignore
           retention-days: 7

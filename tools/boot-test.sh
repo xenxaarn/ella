@@ -21,6 +21,7 @@ START_TIMEOUT=${START_TIMEOUT:-} # live ISO up and installer started (default: 6
 INSTALL_TIMEOUT=${INSTALL_TIMEOUT:-1800}
 BOOT_TIMEOUT=${BOOT_TIMEOUT:-900}
 RAM_MB=${RAM_MB:-4096}
+KVM_REQUIRED=${KVM_REQUIRED:-0}
 WORK=${WORK:-$(mktemp -d)}
 mkdir -p "$WORK"
 [[ -f $iso ]] || {
@@ -65,9 +66,15 @@ if [[ -w /dev/kvm ]]; then
   accel=(-accel kvm -cpu host)
   START_TIMEOUT=${START_TIMEOUT:-600}
 else
+  if [[ $KVM_REQUIRED == 1 ]]; then
+    echo "FAIL ($mode): /dev/kvm is not writable and KVM_REQUIRED=1." >&2
+    echo "  Boot tests under software emulation take hours and time out; fix the runner instead." >&2
+    echo "  Locally: unset KVM_REQUIRED (or set 0) to fall back to slow emulation." >&2
+    exit 3
+  fi
   accel=(-accel tcg -cpu max)
   START_TIMEOUT=${START_TIMEOUT:-2400}
-  echo "warning: no /dev/kvm, using slow emulation" >&2
+  echo "warning: no /dev/kvm, using slow emulation (raise the timeouts)" >&2
 fi
 base=(qemu-system-x86_64 -machine "q35,smm=on" -m "$RAM_MB" -smp 2 "${accel[@]}"
   -display none -vga std -nic none -no-reboot -monitor "unix:$WORK/mon.sock,server,nowait")
@@ -77,6 +84,10 @@ if [[ $mode != bios && $mode != diag ]]; then
     -drive "if=pflash,format=raw,unit=0,file=$code,readonly=on"
     -drive "if=pflash,format=raw,unit=1,file=$WORK/vars.fd")
 fi
+command -v qemu-img >/dev/null || { echo "qemu-img not found" >&2; exit 2; }
+qemu-system-x86_64 --version | head -n 1
+echo "    accel: ${accel[*]}  ram: ${RAM_MB}M  start timeout: ${START_TIMEOUT}s"
+command -v xorriso >/dev/null || echo "    warning: xorriso missing, the diagnostic boot will be skipped" >&2
 qemu-img create -q -f qcow2 "$WORK/disk.qcow2" 20G
 disk=(-drive "file=$WORK/disk.qcow2,if=none,id=d0,format=qcow2" -device "virtio-blk-pci,drive=d0,bootindex=1")
 
@@ -195,15 +206,33 @@ diag_boot() {
 
 fail() {
   shot "${phase}-fail"
+  {
+    echo "FAIL ($mode) in phase $phase: $1"
+    echo
+    echo "--- error lines from $2"
+    grep -aiE 'error|fail|die|cannot|not found|no such|panic|missing' "$2" | tail -n 25 || true
+    [[ -s $WORK/qemu-$phase.err ]] && { echo; echo "--- QEMU stderr"; tail -n 30 "$WORK/qemu-$phase.err"; }
+    echo
+    echo "--- last 60 lines of $2"
+    tail -n 60 "$2" || true
+  } >"$WORK/summary.txt" 2>&1
   echo "FAIL ($mode): $1" >&2
   echo "--- last lines of $2" >&2
   tail -n 60 "$2" >&2 || true
-  echo "logs kept in $WORK" >&2
   if [[ $phase == p1 ]]; then
     cleanup
     pid=""
     diag_boot || true
+    if [[ -f $WORK/diag.log ]]; then
+      {
+        echo
+        echo "--- diagnostic boot (kernel direct, serial console)"
+        sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$WORK/diag.log" | tr -d '\r\000' |
+          grep -aiE 'ella|fail|emergency|dracut|panic|error' | tail -n 40 || true
+      } | tee -a "$WORK/summary.txt" >&2
+    fi
   fi
+  echo "logs kept in $WORK" >&2
   exit 1
 }
 
@@ -217,7 +246,8 @@ echo "==> [$mode] phase 1: boot the ISO and install (timeout ${INSTALL_TIMEOUT}s
 "${base[@]}" "${disk[@]}" \
   -drive "file=$iso,media=cdrom,readonly=on,if=none,id=cd0" -device "ide-cd,drive=cd0,bootindex=0" \
   -smbios "type=11,value=io.systemd.credential.binary:ella.autoinstall=$cred" \
-  -serial "file:$WORK/install.log" &
+  -serial "file:$WORK/install.log" >"$WORK/qemu-p1.err" 2>&1 &
+: >"$WORK/install.log"
 pid=$!
 wait_for "$WORK/install.log" "$START_TIMEOUT" 'ELLA-AUTOINSTALL: start' ||
   fail "the installer did not start within ${START_TIMEOUT}s: the live ISO did not boot, or ella-autoinstall.service did not find the config (see the screenshots)" "$WORK/install.log"
@@ -240,10 +270,11 @@ phase=p2
 echo "==> [$mode] phase 2: boot the installed system (timeout ${BOOT_TIMEOUT}s)"
 patterns=('Reached target .*[Gg]raphical')
 [[ $mode == uefi ]] && patterns+=('Secure boot enabled')
-"${base[@]}" "${disk[@]}" -serial "file:$WORK/boot.log" &
+"${base[@]}" "${disk[@]}" -serial "file:$WORK/boot.log" >"$WORK/qemu-p2.err" 2>&1 &
+: >"$WORK/boot.log"
 pid=$!
 wait_for "$WORK/boot.log" "$BOOT_TIMEOUT" "${patterns[@]}" ||
-  fail "installed system did not reach the graphical target (patterns: ${patterns[*]})" "$WORK/boot.log"
+  fail "installed system did not reach the graphical target (patterns: ${patterns[*]}); check whether GRUB found the root, and whether the initramfs unlocked it" "$WORK/boot.log"
 cleanup
 pid=""
 echo "PASS ($mode): installed and booted${patterns[1]:+ with Secure Boot enforced}"

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Installer: verify the installed system has `graphical.target` as its default and a display manager enabled, instead of writing an ISO that boots to a text login. This is what the CI boot test caught.
 
 ## 0.4
 - replace kitty terminal with konsole

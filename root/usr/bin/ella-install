@@ -751,6 +751,18 @@ EOF
       return 1
     }
 
+  local dm_target
+  dm_target=$(readlink -f "$TARGET/etc/systemd/system/default.target" 2>/dev/null || true)
+  if [[ $dm_target != */graphical.target ]]; then
+    echo "installed system's default.target is '${dm_target:-missing}', not graphical.target" >&2
+    return 1
+  fi
+  if [[ ! -L $TARGET/etc/systemd/system/display-manager.service ]] &&
+    ! compgen -G "$TARGET/etc/systemd/system/graphical.target.wants/*.service" >/dev/null; then
+    echo "no display manager is enabled in the installed system (no display-manager.service link)" >&2
+    return 1
+  fi
+
   echo "timing:   kernel-install/dracut $((SECONDS - t))s" >>"$LOG"
   t=$SECONDS
 
