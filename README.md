@@ -7,7 +7,7 @@
 ![Ella live session](branding/scr2.png)
 
 ### Download
-Each [release](https://github.com/xenxaarn/ella/releases) links to the ISO and carries `SHA256SUMS`. Download both, then check it with `sha256sum -c SHA256SUMS`. Or [build it yourself](#build-the-iso).
+Get the ISO and `SHA256SUMS` from [Releases](https://github.com/xenxaarn/ella/releases), then check it with `sha256sum -c SHA256SUMS`. Or [build it yourself](#build-the-iso).
 
 ### Requirements
 - x86_64 PC, UEFI or legacy BIOS.
