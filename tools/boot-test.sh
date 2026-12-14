@@ -273,13 +273,28 @@ echo "    installed OK"
 # ---- phase 2: boot the installed system (no ISO)
 phase=p2
 echo "==> [$mode] phase 2: boot the installed system (timeout ${BOOT_TIMEOUT}s)"
-patterns=('Reached target .*[Gg]raphical')
+probe=$(base64 -w0 <<'UNIT'
+[Unit]
+Description=Ella CI boot probe
+[Service]
+Type=simple
+ExecStart=/bin/sh -c 'for i in $$(seq 60); do sleep 5; if systemctl -q is-active graphical.target && systemctl -q is-active display-manager.service; then echo "ELLA-BOOT: OK" >/dev/ttyS0; exit 0; fi; done; { echo "ELLA-BOOT: error, no graphical session"; systemctl get-default; systemctl --no-pager list-jobs; systemctl --no-pager --failed; systemctl --no-pager status display-manager.service; echo "ELLA-BOOT: FAILED"; } >/dev/ttyS0 2>&1'
+UNIT
+)
+dropin=$(printf '[Unit]\nWants=ella-probe.service\n' | base64 -w0)
+
+patterns=('ELLA-BOOT: (OK|FAILED)')
 [[ $mode == uefi ]] && patterns+=('Secure boot enabled')
-"${base[@]}" "${disk[@]}" -serial "file:$WORK/boot.log" >"$WORK/qemu-p2.err" 2>&1 &
 : >"$WORK/boot.log"
+"${base[@]}" "${disk[@]}" -serial "file:$WORK/boot.log" \
+  -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.ella-probe.service=$probe" \
+  -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$dropin" \
+  >"$WORK/qemu-p2.err" 2>&1 &
 pid=$!
 wait_for "$WORK/boot.log" "$BOOT_TIMEOUT" "${patterns[@]}" ||
-  fail "installed system did not reach the graphical target (patterns: ${patterns[*]}); check whether GRUB found the root, and whether the initramfs unlocked it" "$WORK/boot.log"
+  fail "the installed system never reported back${patterns[1]:+ (or Secure Boot was off)}" "$WORK/boot.log"
+grep -aq 'ELLA-BOOT: OK' "$WORK/boot.log" ||
+  fail "installed system did not reach the graphical target" "$WORK/boot.log"
 cleanup
 pid=""
 echo "PASS ($mode): installed and booted${patterns[1]:+ with Secure Boot enforced}"
