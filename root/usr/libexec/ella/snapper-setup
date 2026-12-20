@@ -7,7 +7,7 @@ set -euo pipefail
 
 if mountpoint -q /.snapshots; then
   remount() {
-    mkdir -m 0750 -p /.snapshots
+    [ -d /.snapshots ] || mkdir -m 0750 /.snapshots
     mount /.snapshots || true
   }
   trap remount EXIT
