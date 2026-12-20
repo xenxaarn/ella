@@ -1,11 +1,14 @@
 [Unit]
 Description=Ella unattended install (VM only; does nothing without an install config)
 ConditionVirtualization=vm
+ConditionKernelCommandLine=rd.live.image
 ConditionPathExists=/usr/bin/ella-install
 After=local-fs.target systemd-udevd.service
+Before=display-manager.service
 
 [Service]
 Type=oneshot
+ImportCredential=ella.autoinstall
 ExecStart=/usr/libexec/ella/autoinstall
 TimeoutStartSec=infinity
 

@@ -36,6 +36,8 @@ NEW_HOSTNAME="ella"
 NEW_USER=""
 USER_PASS=""
 LUKS_PASS=""
+LUKS_KEY_FILE=""
+USER_PASS_FILE=""
 ENCRYPT=0
 LUKS_SAME=1
 LUKS_SEP=""
@@ -163,6 +165,7 @@ cleanup() {
   if mountpoint -q "$TARGET" 2>/dev/null || findmnt -rn -R "$TARGET" >/dev/null 2>&1; then
     umount -R "$TARGET" >/dev/null 2>&1 || umount -R -l "$TARGET" >/dev/null 2>&1
   fi
+  rm -f "${LUKS_KEY_FILE:-}" "${USER_PASS_FILE:-}"
   if ((SRC_MOUNTED)); then umount "$SRC" >/dev/null 2>&1; fi
   if ((CRYPT_OPEN)) && [[ -e /dev/mapper/$CRYPT ]]; then
     cryptsetup close "$CRYPT" >/dev/null 2>&1 || {
@@ -404,15 +407,20 @@ pick_timezone() {
 }
 
 pick_encryption() {
-  local c
-  if ! gum confirm --default=false \
+  local c rc=0
+  gum confirm --default=false \
     --affirmative "Yes, encrypt" --negative "No, skip" \
-    "Encrypt the disk? (protects your files if the computer is lost)"; then
+    "Encrypt the disk? (protects your files if the computer is lost)" || rc=$?
+  case $rc in
+  0) ;;
+  1)
     ENCRYPT=0
     LUKS_SAME=1
     LUKS_SEP=""
     return 0
-  fi
+    ;;
+  *) return 1 ;;
+  esac
   c=$(gum choose --header "How should the disk be unlocked at boot?" \
     "With my account password" \
     "With a separate passphrase") || return 1
@@ -596,21 +604,25 @@ s_format() {
   run mkfs.ext4 -F -q -L ella_boot "$P_BOOT"
 
   if ((ENCRYPT)); then
-    printf '%s' "$LUKS_PASS" | run cryptsetup luksFormat --type luks2 --pbkdf argon2id \
-      --iter-time 1000 --batch-mode --key-file=- "$P_ROOT"
-    printf '%s' "$LUKS_PASS" | run cryptsetup open --allow-discards --key-file=- "$P_ROOT" "$CRYPT"
+    run cryptsetup luksFormat --type luks2 --pbkdf argon2id \
+      --iter-time 1000 --batch-mode --key-file="$LUKS_KEY_FILE" "$P_ROOT"
+    run cryptsetup open --allow-discards --key-file="$LUKS_KEY_FILE" "$P_ROOT" "$CRYPT"
+    rm -f "$LUKS_KEY_FILE"
   fi
 
   run mkfs.btrfs -f -L ella_root "$ROOTDEV"
   run mount "$ROOTDEV" "$TARGET"
   run btrfs subvolume create "$TARGET/@"
   run btrfs subvolume create "$TARGET/@home"
+  run btrfs subvolume create "$TARGET/@snapshots"
+  run btrfs subvolume set-default "$TARGET/@"
   run umount "$TARGET"
 
   local opts=compress=zstd:1,noatime
-  run mount -o "subvol=@,$opts" "$ROOTDEV" "$TARGET"
-  mkdir -p "$TARGET/home" "$TARGET/boot"
+  run mount -o "$opts" "$ROOTDEV" "$TARGET"
+  mkdir -p "$TARGET/home" "$TARGET/.snapshots" "$TARGET/boot"
   run mount -o "subvol=@home,$opts" "$ROOTDEV" "$TARGET/home"
+  run mount -o "subvol=@snapshots,$opts" "$ROOTDEV" "$TARGET/.snapshots"
   run mount "$P_BOOT" "$TARGET/boot"
   if [[ $BOOT_MODE == uefi ]]; then
     mkdir -p "$TARGET/boot/efi"
@@ -663,9 +675,10 @@ EOF
 
   # fstab / crypttab
   cat >"$TARGET/etc/fstab" <<EOF
-UUID=$BTRFS_UUID  /          btrfs  subvol=@,compress=zstd:1,noatime      0 0
-UUID=$BTRFS_UUID  /home      btrfs  subvol=@home,compress=zstd:1,noatime  0 0
-UUID=$BOOT_UUID   /boot      ext4   defaults                              1 2
+UUID=$BTRFS_UUID  /           btrfs  compress=zstd:1,noatime                  0 0
+UUID=$BTRFS_UUID  /home       btrfs  subvol=@home,compress=zstd:1,noatime     0 0
+UUID=$BTRFS_UUID  /.snapshots btrfs  subvol=@snapshots,compress=zstd:1,noatime 0 0
+UUID=$BOOT_UUID   /boot       ext4   defaults                                 1 2
 EOF
   if [[ $BOOT_MODE == uefi ]]; then
     printf 'UUID=%s  /boot/efi  vfat  umask=0077,shortname=winnt  0 2\n' "$ESP_UUID" >>"$TARGET/etc/fstab"
@@ -673,10 +686,10 @@ EOF
   if ((ENCRYPT)); then
     echo "luks-$LUKS_UUID UUID=$LUKS_UUID none discard" >"$TARGET/etc/crypttab"
     chmod 600 "$TARGET/etc/crypttab"
-    CMDLINE="root=UUID=$BTRFS_UUID rootflags=subvol=@ rd.luks.uuid=luks-$LUKS_UUID rhgb quiet"
+    CMDLINE="root=UUID=$BTRFS_UUID rd.luks.uuid=luks-$LUKS_UUID rhgb quiet"
   else
     rm -f "$TARGET/etc/crypttab"
-    CMDLINE="root=UUID=$BTRFS_UUID rootflags=subvol=@ rhgb quiet"
+    CMDLINE="root=UUID=$BTRFS_UUID rhgb quiet"
   fi
 
   CMDLINE="$CMDLINE${CMDLINE_EXTRA:+ $CMDLINE_EXTRA}"
@@ -726,7 +739,8 @@ EOF
 
   # User.
   run chr useradd -m -G wheel -s /bin/bash "$NEW_USER"
-  printf '%s:%s\n' "$NEW_USER" "$USER_PASS" | run chr chpasswd
+  run chr chpasswd <"$USER_PASS_FILE"
+  rm -f "$USER_PASS_FILE"
   rm -f "$TARGET/usr/bin/ella-install"
 
   # Kernel, initramfs, BLS entries.
@@ -781,7 +795,7 @@ EOF
     cat >"$TARGET/boot/efi/EFI/fedora/grub.cfg" <<EOF
 search --no-floppy --fs-uuid --set=dev $BOOT_UUID
 set prefix=(\$dev)/grub2
-export \$prefix
+export prefix
 configfile \$prefix/grub.cfg
 EOF
     # Boot entry; the fallback path (EFI/BOOT) still works if this fails.
@@ -843,7 +857,14 @@ main() {
   P_ROOT=$(part_path "$DISK" 3)
   if ((ENCRYPT)); then ROOTDEV="/dev/mapper/$CRYPT"; else ROOTDEV=$P_ROOT; fi
   export ENCRYPT ROOTDEV DISK P_ESP P_BOOT P_ROOT BOOT_MODE TARGET CRYPT LOG NEW_HOSTNAME NEW_USER TZ_NAME KB_LAYOUT LOCALE_NAME CMDLINE_EXTRA UNATTENDED
-  export LUKS_PASS USER_PASS SRC
+  USER_PASS_FILE=$(mktemp /run/ella-user.XXXXXX)
+  printf '%s:%s\n' "$NEW_USER" "$USER_PASS" >"$USER_PASS_FILE"
+  if ((ENCRYPT)); then
+    LUKS_KEY_FILE=$(mktemp /run/ella-luks.XXXXXX)
+    printf '%s' "$LUKS_PASS" >"$LUKS_KEY_FILE"
+  fi
+  unset LUKS_PASS USER_PASS
+  export LUKS_KEY_FILE USER_PASS_FILE SRC
   export -f run chr
 
   SECONDS=0
@@ -858,8 +879,6 @@ main() {
   else
     step "Formatting" s_format
   fi
-  unset LUKS_PASS
-
   if ((ENCRYPT)); then LUKS_UUID=$(blkid -s UUID -o value "$P_ROOT"); else LUKS_UUID=""; fi
   BTRFS_UUID=$(blkid -s UUID -o value "$ROOTDEV")
   BOOT_UUID=$(blkid -s UUID -o value "$P_BOOT")
@@ -876,7 +895,6 @@ main() {
   mark "Copying system"
 
   step "Configuring system and bootloader" s_configure
-  unset USER_PASS
   step "Finishing" s_finish
   CRYPT_OPEN=0
 

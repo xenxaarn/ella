@@ -5,7 +5,22 @@ set -euo pipefail
 
 [[ $(findmnt -no FSTYPE /) == btrfs ]] || exit 0
 
-snapper -c root create-config /
+if mountpoint -q /.snapshots; then
+  remount() {
+    mkdir -m 0750 -p /.snapshots
+    mount /.snapshots || true
+  }
+  trap remount EXIT
+  umount /.snapshots
+  rmdir /.snapshots
+  snapper -c root create-config /
+  btrfs subvolume delete /.snapshots
+  mkdir -m 0750 /.snapshots
+  mount /.snapshots
+  trap - EXIT
+else
+  snapper -c root create-config /
+fi
 snapper -c root set-config \
   TIMELINE_CREATE=no \
   NUMBER_CLEANUP=yes \

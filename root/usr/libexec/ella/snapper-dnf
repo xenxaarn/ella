@@ -1,17 +1,31 @@
 #!/bin/bash
 
-state=/run/ella-snapper.pre
+pid=${2:-}
+[[ $pid =~ ^[0-9]+$ ]] || exit 0
+state="/run/ella-snapper.${pid}.pre"
 
 snapper -c root get-config >/dev/null 2>&1 || exit 0
 
+desc="dnf"
+if [[ -r /proc/${pid}/cmdline ]]; then
+  cmd=$(tr '\0\r\n\t' '    ' <"/proc/${pid}/cmdline" | tr -s ' ' | sed 's/^ //; s/ $//')
+  [[ -n $cmd ]] && desc=${cmd:0:120}
+fi
+
 case ${1:-} in
 pre)
-  snapper -c root create -t pre -p -c number -d "dnf" >"$state" 2>/dev/null || rm -f "$state"
+  if num=$(snapper -c root create -t pre -p -c number -d "$desc" 2>/dev/null) && [[ $num =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "$num" >"$state"
+  else
+    rm -f "$state"
+  fi
   ;;
 post)
-  [[ -s $state ]] || exit 0
-  snapper -c root create -t post --pre-number "$(cat "$state")" -c number -d "dnf" >/dev/null 2>&1
+  [[ -r $state ]] || exit 0
+  num=$(cat "$state")
   rm -f "$state"
+  [[ $num =~ ^[0-9]+$ ]] || exit 0
+  snapper -c root create -t post --pre-number "$num" -c number -d "$desc" >/dev/null 2>&1
   ;;
 esac
 exit 0

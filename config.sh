@@ -124,6 +124,9 @@ sed -i \
   /etc/default/grub-btrfs/config
 systemctl enable grub-btrfsd.service
 
+rm -f /etc/resolv.conf
+ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+
 # Keep the installed system graphical.
 systemctl set-default graphical.target
 

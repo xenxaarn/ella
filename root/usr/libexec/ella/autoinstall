@@ -17,13 +17,19 @@ trap 'rm -f "$conf"' EXIT
   else
     # The raw SMBIOS table is always exposed; /sys/firmware/dmi/entries needs the
     # dmi-sysfs module, which may not be loaded. Strings in it are NUL separated.
+    tmp=$(mktemp /run/ella-autoinstall.XXXXXX)
     for f in /sys/firmware/dmi/tables/DMI /sys/firmware/dmi/entries/11-*/raw; do
       [[ -r $f ]] || continue
-      LC_ALL=C tr '\0' '\n' <"$f" |
+      if LC_ALL=C tr '\0' '\n' <"$f" |
         LC_ALL=C sed -n 's/.*io\.systemd\.credential\.binary:ella\.autoinstall=//p' |
-        base64 -d >"$conf" 2>/dev/null
-      [[ -s $conf ]] && break
+        head -n 1 |
+        base64 -d >"$tmp" 2>/dev/null && [[ -s $tmp ]]; then
+        mv "$tmp" "$conf"
+        break
+      fi
+      : >"$tmp"
     done
+    rm -f "$tmp"
   fi
 )
 [[ -s $conf ]] || exit 0

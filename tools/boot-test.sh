@@ -114,7 +114,7 @@ trap cleanup EXIT
 # shot NAME: save the guest screen as $WORK/NAME.png via the QEMU monitor.
 shot() {
   [[ -S $WORK/mon.sock ]] || return 0
-  python3 - "$WORK/mon.sock" "$WORK/$1" <<'PYEOF' 2>/dev/null || true
+  python3 - "$WORK/mon.sock" "$WORK/$1" <<'PYEOF' || echo "warning: screenshot $1 failed" >&2
 import os, socket, struct, sys, time, zlib
 sock, base = sys.argv[1], sys.argv[2]
 s = socket.socket(socket.AF_UNIX)
@@ -124,15 +124,36 @@ time.sleep(0.3)
 s.recv(65536)
 s.sendall(f"screendump {base}.ppm\n".encode())
 time.sleep(2)
-d = open(base + ".ppm", "rb").read()
-parts = d.split(b"\n", 2)
-w, h = map(int, parts[1].split())
-px = parts[2]
+with open(base + ".ppm", "rb") as f:
+    d = f.read()
+i = 0
+tokens = []
+while len(tokens) < 4:
+    while i < len(d) and d[i] in b" \t\r\n":
+        i += 1
+    if i < len(d) and d[i] == 35:
+        while i < len(d) and d[i] != 10:
+            i += 1
+        continue
+    j = i
+    while j < len(d) and d[j] not in b" \t\r\n":
+        j += 1
+    if j == i:
+        raise ValueError("truncated ppm header")
+    tokens.append(d[i:j])
+    i = j
+if tokens[0] != b"P6" or tokens[3] != b"255":
+    raise ValueError("unsupported ppm format")
+w, h = int(tokens[1]), int(tokens[2])
+px = d[i + 1:]
+if len(px) != w * h * 3:
+    raise ValueError("truncated ppm data")
 raw = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
 def chunk(t, b):
     return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xFFFFFFFF)
 png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
-open(base + ".png", "wb").write(png)
+with open(base + ".png", "wb") as f:
+    f.write(png)
 os.remove(base + ".ppm")
 PYEOF
 }
