@@ -4,6 +4,14 @@ set -euo pipefail
 
 [[ $EUID -eq 0 ]] || exec sudo "$0" "$@"
 
+on_exit() {
+  local rc=$?
+  if ((rc != 0)) && [[ -t 0 ]]; then
+    read -r -p "Failed (exit $rc). Press Enter to close. " _ || true
+  fi
+}
+trap on_exit EXIT
+
 echo "This enables the RPM Fusion free + nonfree repositories and replaces"
 echo "ffmpeg-free with ffmpeg so more video/audio formats play."
 read -r -p "Continue? [y/N] " answer

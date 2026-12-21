@@ -3,3 +3,5 @@ enable ella-branding.service
 enable ella-branding.path
 enable ella-snapper-setup.service
 enable ella-btrfs-scrub.timer
+enable grub-btrfsd.service
+enable plasmalogin.service

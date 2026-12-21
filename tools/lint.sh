@@ -24,10 +24,17 @@ import xml.etree.ElementTree as ET
 errors = []
 root = ET.parse("Ella.kiwi").getroot()
 
+seen = {}
 for block in root.findall("packages"):
+    btype = block.get("type", "?")
     names = [e.get("name") for e in block.findall("package")]
     for n in sorted({n for n in names if names.count(n) > 1}):
-        errors.append(f"<package name='{n}'> listed twice in one <packages> block")
+        errors.append(f"<package name='{n}'> listed twice in <packages type='{btype}'>")
+    for n in sorted(set(names)):
+        if n in seen:
+            errors.append(f"<package name='{n}'> listed in both '{seen[n]}' and '{btype}' <packages> blocks")
+        else:
+            seen[n] = btype
 
 try:
     from kiwi.xml_description import XMLDescription

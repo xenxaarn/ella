@@ -10,10 +10,28 @@ echo "Configure image: [$kiwi_iname]..."
 
 /usr/libexec/ella-branding
 
+fetch_verified() {
+  local url=$1 out=$2 sha=$3 tmp
+  tmp=$(mktemp)
+  if ! curl -fsSL "$url" -o "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if ! printf '%s  %s\n' "$sha" "$tmp" | sha256sum -c -; then
+    rm -f "$tmp"
+    return 1
+  fi
+  install -m 0644 "$tmp" "$out"
+  rm -f "$tmp"
+}
+
 echo 'nameserver 1.1.1.1' >/etc/resolv.conf
 # Flathub remote.
 mkdir -p /etc/flatpak/remotes.d
-curl -fsSL https://dl.flathub.org/repo/flathub.flatpakrepo -o /etc/flatpak/remotes.d/flathub.flatpakrepo
+fetch_verified \
+  https://dl.flathub.org/repo/flathub.flatpakrepo \
+  /etc/flatpak/remotes.d/flathub.flatpakrepo \
+  3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a
 
 systemctl enable \
   plasmalogin.service \
@@ -33,8 +51,11 @@ systemctl enable \
 for lnf in /usr/share/plasma/look-and-feel/*/contents/defaults; do
   [ -f "$lnf" ] || continue
   grep -q '^\[Wallpaper\]' "$lnf" || continue
-  sed -i '/^\[Wallpaper\]/,/^\[/ s|^Image=.*|Image=Ella|' "$lnf"
-  grep -q '^Image=Ella$' "$lnf" || printf '\n[Wallpaper]\nImage=Ella\n' >>"$lnf"
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file "$lnf" --group Wallpaper --key Image Ella
+  else
+    sed -i '/^\[Wallpaper\]/,/^\[/ s|^Image=.*|Image=Ella|' "$lnf"
+  fi
 done
 
 sq="'"
@@ -58,9 +79,12 @@ done
 
 # Fluent icon theme (vinceliuice/Fluent-icon-theme, GPL-3.0), pinned; default for Plasma.
 fluent_rev=c8a244f571ef8fb47812bdc9dbce76546cedce69
+fluent_sha=07b6b593ab557e07f0a7cdb232cda99214af13fb74ad6ce1e77d666057647767
 fluent_tmp=$(mktemp -d)
-curl -fsSL "https://codeload.github.com/vinceliuice/Fluent-icon-theme/tar.gz/${fluent_rev}" |
-  tar -xz -C "$fluent_tmp" --strip-components=1
+fluent_tgz=$(mktemp)
+fetch_verified "https://codeload.github.com/vinceliuice/Fluent-icon-theme/tar.gz/${fluent_rev}" "$fluent_tgz" "$fluent_sha"
+tar -xz -C "$fluent_tmp" --strip-components=1 -f "$fluent_tgz"
+rm -f "$fluent_tgz"
 (cd "$fluent_tmp" && ./install.sh -d /usr/share/icons)
 rm -rf "$fluent_tmp"
 if command -v kwriteconfig6 >/dev/null 2>&1; then
@@ -72,7 +96,9 @@ fi
 # which override /etc/xdg/kdeglobals, so the icon theme must be set there as well.
 for lnf in /usr/share/plasma/look-and-feel/*/contents/defaults; do
   [ -f "$lnf" ] || continue
-  if grep -q '^\[kdeglobals\]\[Icons\]' "$lnf"; then
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file "$lnf" --group kdeglobals --group Icons --key Theme Fluent-dark
+  elif grep -q '^\[kdeglobals\]\[Icons\]' "$lnf"; then
     sed -i '/^\[kdeglobals\]\[Icons\]/,/^\[/ s|^Theme=.*|Theme=Fluent-dark|' "$lnf"
   else
     printf '\n[kdeglobals][Icons]\nTheme=Fluent-dark\n' >>"$lnf"
@@ -89,15 +115,18 @@ fi
 
 # Ella Menu (xenxaarn/menu-11-next), the default launcher.
 menu_rev=3ee9177fa7f4943e4a6226f29603b385718b40ed
+menu_sha=6180565e572d2350b7e65b00fc706cecfac45f4428619bd185f7dc9bbdb0ab20
 menu_tmp=$(mktemp -d)
-curl -fsSL "https://codeload.github.com/xenxaarn/menu-11-next/tar.gz/${menu_rev}" |
-  tar -xz -C "$menu_tmp" --strip-components=1
+menu_tgz=$(mktemp)
+fetch_verified "https://codeload.github.com/xenxaarn/menu-11-next/tar.gz/${menu_rev}" "$menu_tgz" "$menu_sha"
+tar -xz -C "$menu_tmp" --strip-components=1 -f "$menu_tgz"
+rm -f "$menu_tgz"
 menu_dir=/usr/share/plasma/plasmoids/org.ella.menu
 install -d "$menu_dir"
 cp -r "$menu_tmp/metadata.json" "$menu_tmp/contents" "$menu_tmp/NOTICE.md" "$menu_dir/"
 rm -rf "$menu_tmp"
-{ grep -rlF 'org.kde.plasma.kickoff' /usr/share/plasma --include='*.js' || true; } |
-  while read -r js; do
+{ grep -rlFZ 'org.kde.plasma.kickoff' /usr/share/plasma --include='*.js' || true; } |
+  while IFS= read -r -d '' js; do
     case $js in */plasmoidsetupscripts/*) continue ;; esac
     sed -i --follow-symlinks 's/org\.kde\.plasma\.kickoff/org.ella.menu/g' "$js"
   done
@@ -110,18 +139,27 @@ done
 
 # Bootable snapshots: grub-btrfs adds a snapshots submenu to GRUB (GPL-3.0), pinned.
 grub_btrfs_rev=38cd2fa419e4c1c0f1e345a374b37c040c170047
+grub_btrfs_sha=6d6a080383ac1c3eac8f0d3c9b298f3b61891c0460f517029aba994c507ce69a
 grub_btrfs_tmp=$(mktemp -d)
-curl -fsSL "https://codeload.github.com/Antynea/grub-btrfs/tar.gz/${grub_btrfs_rev}" |
-  tar -xz -C "$grub_btrfs_tmp" --strip-components=1
+grub_btrfs_tgz=$(mktemp)
+fetch_verified "https://codeload.github.com/Antynea/grub-btrfs/tar.gz/${grub_btrfs_rev}" "$grub_btrfs_tgz" "$grub_btrfs_sha"
+tar -xz -C "$grub_btrfs_tmp" --strip-components=1 -f "$grub_btrfs_tgz"
+rm -f "$grub_btrfs_tgz"
 make -C "$grub_btrfs_tmp" install GRUB_UPDATE_EXCLUDE=true
 rm -rf "$grub_btrfs_tmp"
-# Point grub-btrfs at Fedora's GRUB names/locations and allow encrypted roots.
 sed -i \
   -e 's|^#\?GRUB_BTRFS_MKCONFIG=.*|GRUB_BTRFS_MKCONFIG=/usr/bin/grub2-mkconfig|' \
   -e 's|^#\?GRUB_BTRFS_GRUB_DIRNAME=.*|GRUB_BTRFS_GRUB_DIRNAME="/boot/grub2"|' \
   -e 's|^#\?GRUB_BTRFS_SCRIPT_CHECK=.*|GRUB_BTRFS_SCRIPT_CHECK=grub2-script-check|' \
-  -e 's|^#\?GRUB_BTRFS_ENABLE_CRYPTODISK=.*|GRUB_BTRFS_ENABLE_CRYPTODISK="true"|' \
+  -e 's|^#\?GRUB_BTRFS_ENABLE_CRYPTODISK=.*|GRUB_BTRFS_ENABLE_CRYPTODISK="false"|' \
   /etc/default/grub-btrfs/config
+for expected in \
+  'GRUB_BTRFS_MKCONFIG=/usr/bin/grub2-mkconfig' \
+  'GRUB_BTRFS_GRUB_DIRNAME="/boot/grub2"' \
+  'GRUB_BTRFS_SCRIPT_CHECK=grub2-script-check' \
+  'GRUB_BTRFS_ENABLE_CRYPTODISK="false"'; do
+  grep -qxF "$expected" /etc/default/grub-btrfs/config
+done
 systemctl enable grub-btrfsd.service
 
 rm -f /etc/resolv.conf
@@ -151,5 +189,5 @@ for f in /usr/share/applications/liveinst.desktop /usr/share/applications/org.fe
   fi
 done
 
-chmod 0755 /usr/bin/ella-install /usr/bin/ella-codecs /usr/libexec/ella/autoinstall
+chmod 0755 /usr/bin/ella-install /usr/bin/ella-codecs /usr/libexec/ella-branding /usr/libexec/ella/autoinstall /usr/libexec/ella/snapper-dnf /usr/libexec/ella/snapper-setup
 echo "Ella image configuration complete"

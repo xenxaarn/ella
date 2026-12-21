@@ -23,7 +23,7 @@ set_key SUPPORT_URL "https://github.com/xenxaarn/ella/issues"
 set_key BUG_REPORT_URL "https://github.com/xenxaarn/ella/issues"
 set_key LOGO "ella"
 set_key IMAGE_ID "ella"
-set_key IMAGE_VERSION "0.2"
+set_key IMAGE_VERSION "0.4"
 
 if command -v restorecon >/dev/null 2>&1; then
   restorecon "$file" || true

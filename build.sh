@@ -112,6 +112,8 @@ else
     bash "$PWD/tools/container-build.sh" "$OUTPUT_DIR" "$OWNER"
 fi
 
+rm -rf -- "$OUTPUT_DIR/kiwi-tmp"
+
 echo
 (
   cd "$OUTPUT_DIR"

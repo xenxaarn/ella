@@ -202,7 +202,7 @@ preflight() {
   exec 9>/run/ella-install.lock
   flock -n 9 || die "another ella-install is already running."
   local c
-  for c in sgdisk cryptsetup rsync mkfs.fat mkfs.ext4 mkfs.btrfs blkid wipefs blockdev partx \
+  for c in sgdisk cryptsetup dmsetup rsync mkfs.fat mkfs.ext4 mkfs.btrfs blkid wipefs blockdev partx \
     udevadm lsblk findmnt chroot grub2-install; do
     command -v "$c" >/dev/null || die "missing required command: $c"
   done
@@ -661,8 +661,20 @@ s_configure() {
     echo "warning: timezone $TZ_NAME not found in target, leaving default" >>"$LOG"
   fi
   echo "LANG=$LOCALE_NAME" >"$TARGET/etc/locale.conf"
-  local console_map=us
-  localectl list-keymaps 2>/dev/null | grep -qx "$KB_LAYOUT" && console_map=$KB_LAYOUT
+  local console_map="" mapped=""
+  if localectl list-keymaps 2>/dev/null | grep -qxF "$KB_LAYOUT"; then
+    console_map=$KB_LAYOUT
+  elif [[ -r /usr/share/systemd/kbd-model-map ]]; then
+    mapped=$(awk -v kb="$KB_LAYOUT" '$1 !~ /^#/ && $2 == kb { if ($4 == "-") { print $1; found = 1; exit } if (!f) f = $1 } END { if (!found && f) print f }' /usr/share/systemd/kbd-model-map)
+    if [[ -n $mapped ]] && localectl list-keymaps 2>/dev/null | grep -qxF "$mapped"; then
+      console_map=$mapped
+    fi
+  fi
+  if [[ -z $console_map ]]; then
+    echo "warning: no console keymap matched '$KB_LAYOUT', falling back to us" >&2
+    echo "warning: no console keymap matched '$KB_LAYOUT', falling back to us" >>"$LOG"
+    console_map=us
+  fi
   echo "KEYMAP=$console_map" >"$TARGET/etc/vconsole.conf"
   mkdir -p "$TARGET/etc/X11/xorg.conf.d"
   cat >"$TARGET/etc/X11/xorg.conf.d/00-keyboard.conf" <<EOF

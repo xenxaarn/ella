@@ -108,7 +108,16 @@ CONF
 cred=$(base64 -w0 "$WORK/install.conf")
 
 pid=""
-cleanup() { if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null || true; fi; }
+cleanup() {
+  if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid" 2>/dev/null || true
+    for _ in {1..10}; do
+      kill -0 "$pid" 2>/dev/null || return 0
+      sleep 0.5
+    done
+    kill -9 "$pid" 2>/dev/null || true
+  fi
+}
 trap cleanup EXIT
 
 # shot NAME: save the guest screen as $WORK/NAME.png via the QEMU monitor.

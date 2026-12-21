@@ -6,6 +6,7 @@ on:
     tags: ['v*']
     paths-ignore: ['**.md']
   pull_request:
+    paths-ignore: ['**.md']
   schedule:
     - cron: '0 4 * * 1'
   workflow_dispatch:
@@ -34,6 +35,7 @@ jobs:
   iso:
     needs: lint
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -41,6 +43,7 @@ jobs:
         run: command -v podman >/dev/null || { sudo apt-get update && sudo apt-get install -y podman; }
 
       - name: Build ISO
+        timeout-minutes: 60
         run: |
           sudo mkdir -p /mnt/ella-out
           sudo ./build.sh --output /mnt/ella-out

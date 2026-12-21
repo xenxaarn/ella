@@ -203,7 +203,6 @@
 		<package name="glibc-all-langpacks"/>
 		<package name="isomd5sum"/>
 		<package name="livesys-scripts"/>
-		<package name="btrfs-progs"/>
 		<package name="udisks2-btrfs"/>
 		<package name="grub2-efi-x64"/>
 		<package name="grub2-efi-ia32"/>
