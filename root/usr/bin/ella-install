@@ -59,6 +59,8 @@ CMDLINE=""
 SRC=""
 BOOT_MODE=""
 SRC_MOUNTED=0
+# Allow cleanup to unmount the target only after formatting begins.
+CLEANUP_TARGET=0
 CRYPT_OPEN=0
 STEP=0
 TOTAL=5
@@ -162,8 +164,10 @@ cleanup() {
   local rc=$?
   trap - EXIT
   set +e
-  if mountpoint -q "$TARGET" 2>/dev/null || findmnt -rn -R "$TARGET" >/dev/null 2>&1; then
-    umount -R "$TARGET" >/dev/null 2>&1 || umount -R -l "$TARGET" >/dev/null 2>&1
+  if ((CLEANUP_TARGET)); then
+    if mountpoint -q "$TARGET" 2>/dev/null || findmnt -rn -R "$TARGET" >/dev/null 2>&1; then
+      umount -R "$TARGET" >/dev/null 2>&1 || umount -R -l "$TARGET" >/dev/null 2>&1
+    fi
   fi
   rm -f "${LUKS_KEY_FILE:-}" "${USER_PASS_FILE:-}"
   if ((SRC_MOUNTED)); then umount "$SRC" >/dev/null 2>&1; fi
@@ -885,6 +889,8 @@ main() {
   say "Installing to $DISK"
 
   step "Partitioning" s_partition
+  # s_format runs in a child shell; authorize target cleanup in this shell.
+  CLEANUP_TARGET=1
   if ((ENCRYPT)); then CRYPT_OPEN=1; fi
   if ((ENCRYPT)); then
     step "Encrypting and formatting" s_format

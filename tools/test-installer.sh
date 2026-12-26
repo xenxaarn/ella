@@ -113,5 +113,34 @@ no bash -c "$(declare -f parse_args die usage); UNATTENDED=0 CONFIG=''; parse_ar
 no bash -c "$(declare -f parse_args die usage); UNATTENDED=0 CONFIG=''; parse_args --bogus"
 yes bash -c "$(declare -f parse_args die usage); UNATTENDED=0 CONFIG=''; parse_args --unattended --config /x"
 
+# --- cleanup must not unmount a pre-existing target before formatting
+cleanup_log=$tmp/cleanup-umount.log
+rm -f "$cleanup_log"
+(
+  mountpoint() { return 0; }
+  findmnt() { return 1; }
+  umount() { printf 'umount\n' >>"$cleanup_log"; }
+  main --help >/dev/null 2>&1
+)
+if [[ -s $cleanup_log ]]; then
+  bad "cleanup unmounted the target during --help"
+else
+  ok
+fi
+
+rm -f "$cleanup_log"
+(
+  CLEANUP_TARGET=1
+  mountpoint() { return 0; }
+  findmnt() { return 1; }
+  umount() { printf 'umount\n' >>"$cleanup_log"; }
+  cleanup
+)
+if grep -qx 'umount' "$cleanup_log"; then
+  ok
+else
+  bad "cleanup did not unmount an authorized target"
+fi
+
 echo "installer tests: $pass passed, $fail failed"
 ((fail == 0))
