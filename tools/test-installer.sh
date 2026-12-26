@@ -130,7 +130,7 @@ fi
 
 rm -f "$cleanup_log"
 (
-  CLEANUP_TARGET=1
+  export CLEANUP_TARGET=1
   mountpoint() { return 0; }
   findmnt() { return 1; }
   umount() { printf 'umount\n' >>"$cleanup_log"; }
