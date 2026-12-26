@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ella</title>
+<meta name="description" content="Ella is a minimal Fedora KDE Plasma desktop built with KIWI NG.">
+<meta name="color-scheme" content="dark">
+<style>
+html{background:#000;color-scheme:dark}
+body{
+  max-width:46rem;
+  margin:0 auto;
+  padding:3rem 1.25rem 4rem;
+  color:#e6e6e6;
+  font:1rem/1.6 Inter,"Adwaita Sans",system-ui,sans-serif;
+}
+h1{margin:0 0 .5rem;font-size:2.25rem;line-height:1.1}
+h2{margin:3rem 0 .75rem;font-size:1.2rem}
+p,ul{margin:0 0 1rem}
+.lead{font-size:1.15rem}
+ul{padding-left:1.25rem}
+li{margin-bottom:.4rem}
+a{color:#78aeed}
+a:focus-visible{outline:2px solid #78aeed;outline-offset:2px}
+code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.9em}
+.buttons{display:flex;flex-wrap:wrap;gap:.75rem;margin:1.5rem 0 0}
+.btn{
+  display:inline-block;
+  padding:.6rem 1.15rem;
+  border:1px solid #3c3c3c;
+  border-radius:8px;
+  background:#262626;
+  color:#e6e6e6;
+  font-weight:600;
+  text-decoration:none;
+}
+.btn:hover{background:#333}
+.btn:active{transform:translateY(1px)}
+.btn.primary{border-color:#1c71d8;background:#1c71d8;color:#fff}
+.btn.primary:hover{border-color:#3584e4;background:#3584e4}
+.note{color:#8a8a8a;font-size:.875rem;margin-top:.6rem}
+figure{margin:2.5rem 0}
+img{display:block;width:100%;height:auto;border:1px solid #222;border-radius:12px}
+figcaption{margin-top:.5rem;color:#8a8a8a;font-size:.875rem}
+footer{margin-top:4rem;color:#8a8a8a;font-size:.875rem}
+</style>
+</head>
+<body>
+
+<h1>Ella</h1>
+<p class="lead">Ella is a minimal Fedora KDE Plasma desktop built with KIWI NG.</p>
+<p class="buttons">
+  <a class="btn primary" href="https://github.com/xenxaarn/ella/releases">Download the ISO</a>
+  <a class="btn" href="https://github.com/xenxaarn/ella">View on GitHub</a>
+</p>
+<p class="note">Each release links to the ISO and ships a <code>SHA256SUMS</code> file. Verify it with <code>sha256sum -c SHA256SUMS</code> before you write it.</p>
+
+<figure>
+  <img src="home.png" width="1280" height="800" alt="The Ella desktop on a fresh boot: a clean KDE Plasma session with the application launcher open.">
+  <figcaption>The Ella live desktop.</figcaption>
+</figure>
+
+<h2>What’s included</h2>
+<ul>
+  <li>Live ISO that boots on UEFI and legacy BIOS, built with KIWI NG.</li>
+  <li>A simple installer run from the Konsole: pick a disk, set a user, choose Btrfs encryption, then it installs.</li>
+  <li>KDE Plasma with the apps you’d actually use: Dolphin, Kate, Konsole, Spectacle, Gwenview and Discover.</li>
+  <li>Automatic Btrfs snapshots via Snapper before and after every <code>dnf</code> transaction, bootable from a GRUB submenu.</li>
+  <li>Secure Boot with Fedora’s signed shim, GRUB and kernel.</li>
+  <li>A full dev toolchain: gcc, clang, cmake, ninja, gdb, lldb, valgrind, plus Neovim, Podman and Distrobox.</li>
+  <li>One-click multimedia codecs (<code>ella-codecs</code>) and Flathub enabled out of the box.</li>
+</ul>
+
+<figure>
+  <img src="menu.png" width="1280" height="800" alt="The Ella application menu showing the pre-installed KDE and utility apps.">
+  <figcaption>The application menu.</figcaption>
+</figure>
+
+<h2>Installing</h2>
+<p>Write the ISO to a USB stick and boot it. The live session is the full KDE Plasma desktop, so you can look around before you touch the disk. Open the installer from the Konsole when you want it on disk. It walks you through the disk, user and encryption choices, then installs with Btrfs.</p>
+
+<footer>MIT license. <a href="https://github.com/xenxaarn/ella">GitHub</a></footer>
+
+</body>
+</html>
