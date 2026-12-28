@@ -10,11 +10,17 @@ fi
 
 echo "==> shellcheck"
 shellcheck -S warning build.sh config.sh tools/*.sh root/usr/libexec/ella-branding \
-	root/usr/bin/ella-install root/usr/bin/ella-codecs root/usr/libexec/ella/* root/var/lib/livesys/livesys-session-extra
+	root/usr/bin/ella-codecs root/usr/libexec/ella/* root/var/lib/livesys/livesys-session-extra
 shellcheck -s sh root/etc/fstab.script root/etc/profile.d/editor.sh
 
+echo "==> python syntax check"
+python3 -m py_compile \
+	root/usr/bin/ella-install \
+	root/usr/lib/python3/site-packages/ella_installer/*.py \
+	tools/test-installer.py
+
 echo "==> installer unit tests"
-./tools/test-installer.sh
+python3 tools/test-installer.py
 
 echo "==> Ella.kiwi"
 python3 - <<'PY'

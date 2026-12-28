@@ -33,7 +33,7 @@
 
 	<preferences arch="x86_64">
 		<type image="iso"
-		      publisher="Ella" volid="Ella-Live-45" application_id="Ella-Live-45"
+		      publisher="Ella" volid="Ella-Live-5.0" application_id="Ella-Live-5.0"
 		      primary="true" flags="dmsquash" filesystem="erofs" erofscompression="lzma,level=6"
 		      mediacheck="true" firmware="uefi" efiparttable="gpt" efifatimagesize="30"
 		      kernelcmdline="quiet rhgb" fscreateoptions="-Efragments -C 1048576"
@@ -186,11 +186,7 @@
 
 	<packages type="iso" patternType="onlyRequired">
 		<file name="iso-esp-excludes.yaml" target="image/exclude_files_efifatimage.yaml"/>
-		<namedCollection name="anaconda-tools"/>
-		<package name="anaconda-install-env-deps"/>
-		<package name="anaconda-live"/>
 		<package name="aajohan-comfortaa-fonts"/>
-		<package name="gum"/>
 		<package name="gdisk"/>
 		<package name="dosfstools"/>
 		<package name="e2fsprogs"/>

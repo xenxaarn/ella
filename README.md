@@ -16,9 +16,23 @@ Each [release](https://github.com/xenxaarn/ella/releases) links to the ISO on ar
 - Secure Boot: supported, using Fedora's signed shim, GRUB and kernel. Out-of-tree modules such as NVIDIA need a key enrolled first (see [NVIDIA](#nvidia)).
 
 ### Install
-Boot the ISO to start a KDE Plasma live desktop; Ella's installer opens in Konsole. It supports UEFI and legacy BIOS; boot the ISO in the firmware mode you want installed.
+Boot the ISO to start the installer directly — there is no desktop session to
+log into. The installer supports UEFI and legacy BIOS; boot the ISO in the
+firmware mode you want installed.
 
-The installer asks for a username and password, picks the disk (it only asks when more than one is usable), then a simple yes/no on disk encryption (off by default; if you enable it, the disk unlocks with your account password or a separate passphrase). Computer name, language, keyboard and timezone get sensible defaults, shown on a review screen where you can change any of them before confirming. The installer erases the selected disk and installs with Btrfs. Choose "Exit to live desktop" to close the installer without installing. Installation time depends on the computer and storage; the installer shows phase timings when it finishes. After installation, remove the media and press Enter to reboot.
+The installer asks for a username and password, picks the disk (it only asks
+when more than one is usable), then a simple yes/no on disk encryption (off by
+default; if you enable it, the disk unlocks with your account password or a
+separate passphrase). Computer name, language, keyboard and timezone get
+sensible defaults, shown on a review screen where you can change any of them
+before confirming. The installer erases the selected disk and installs with
+Btrfs. Choose "Exit and power off" to close the installer without installing.
+Installation time depends on the computer and storage; the installer shows phase
+timings when it finishes. After installation, remove the media and the system
+reboots into the Ella KDE Plasma desktop.
+
+The installer is a terminal UI built with Python [Textual](https://textual.xyz):
+one process, fast, and themed to match Ella.
 
 ### Build the ISO
 ```

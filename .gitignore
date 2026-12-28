@@ -2,3 +2,5 @@ output/
 *.iso
 root/usr/share/pixmaps/ella.png
 root/usr/share/wallpapers/
+__pycache__/
+*.pyc

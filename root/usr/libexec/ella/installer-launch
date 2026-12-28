@@ -1,0 +1,79 @@
+#!/bin/bash
+# installer-launch: the live-boot entry point for the Ella installer.
+#
+# Started by ella-installer.service on a live boot (the ISO). Decides what to
+# run:
+#   * If the VM/host was given an install config (systemd credential
+#     "ella.autoinstall", or an SMBIOS OEM string), run the installer
+#     unattended and relay progress to the first serial port so the host can
+#     follow it. AFTER=reboot|poweroff is handled here, after the result is
+#     reported, so CI sees OK/FAILED first.
+#   * Otherwise, run the interactive Textual installer on the console.
+#
+# The config is an ella-install --config file.
+set -u
+
+conf=/run/ella-autoinstall.conf
+trap 'rm -f "$conf"' EXIT
+
+# ---- locate the config ---------------------------------------------------
+(
+  umask 077
+  if [[ -s ${CREDENTIALS_DIRECTORY:-/nonexistent}/ella.autoinstall ]]; then
+    cp "$CREDENTIALS_DIRECTORY/ella.autoinstall" "$conf"
+  else
+    # The raw SMBIOS table is always exposed; /sys/firmware/dmi/entries needs
+    # the dmi-sysfs module, which may not be loaded. Strings in it are NUL
+    # separated.
+    tmp=$(mktemp /run/ella-autoinstall.XXXXXX)
+    for f in /sys/firmware/dmi/tables/DMI /sys/firmware/dmi/entries/11-*/raw; do
+      [[ -r $f ]] || continue
+      if LC_ALL=C tr '\0' '\n' <"$f" |
+        LC_ALL=C sed -n 's/.*io\.systemd\.credential\.binary:ella\.autoinstall=//p' |
+        head -n 1 |
+        base64 -d >"$tmp" 2>/dev/null && [[ -s $tmp ]]; then
+        mv "$tmp" "$conf"
+        break
+      fi
+      : >"$tmp"
+    done
+    rm -f "$tmp"
+  fi
+)
+
+if [[ ! -s $conf ]]; then
+  # No autoinstall config: run the interactive installer on the console.
+  exec /usr/bin/ella-install
+fi
+
+# ---- unattended ----------------------------------------------------------
+touch /run/ella-autoinstall
+serial=/dev/ttyS0
+say() {
+  if [[ -w $serial ]]; then
+    printf '%s\n' "$*" >>"$serial" 2>/dev/null || true
+  fi
+  printf '%s\n' "$*"
+}
+relay() { while IFS= read -r line || [[ -n $line ]]; do say "$line"; done; }
+
+# Handle AFTER here (after the result is reported); strip it so the installer
+# itself does not also act on it.
+after=$(sed -n 's/^AFTER=\(reboot\|poweroff\)$/\1/p' "$conf" | tail -n 1)
+sed -i '/^AFTER=\(reboot\|poweroff\)$/d' "$conf"
+
+say "ELLA-AUTOINSTALL: start"
+/usr/bin/ella-install --unattended --config "$conf" 2>&1 | relay
+if ((PIPESTATUS[0] == 0)); then
+  say "ELLA-AUTOINSTALL: OK"
+  [[ -n $after ]] && systemctl --no-block "$after"
+  exit 0
+fi
+
+say "ELLA-AUTOINSTALL: FAILED"
+tail -n 40 /tmp/ella-installer.log 2>/dev/null | relay
+# Don't leave a CI VM hanging if the config asked for poweroff.
+[[ $after == poweroff ]] && systemctl --no-block poweroff
+# Exit 0 so the service's Restart=on-failure does not loop a failing unattended
+# install; the FAILED marker on the serial log is the real signal.
+exit 0

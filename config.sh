@@ -10,6 +10,12 @@ echo "Configure image: [$kiwi_iname]..."
 
 /usr/libexec/ella-branding
 
+# Textual TUI framework for the installer (Python 3 and pip are in the image).
+# Pinned for reproducible builds; installed to the system site-packages so
+# /usr/bin/python3 finds it without extra path setup.
+python3 -m pip install --break-system-packages --no-cache-dir "textual==8.2.8"
+python3 -c "import textual" || { echo "ERROR: textual failed to install" >&2; exit 1; }
+
 fetch_verified() {
   local url=$1 out=$2 sha=$3 tmp
   tmp=$(mktemp)
@@ -43,7 +49,7 @@ systemctl enable \
   fstrim.timer \
   snapper-cleanup.timer \
   ella-snapper-setup.service \
-  ella-autoinstall.service \
+  ella-installer.service \
   ella-btrfs-scrub.timer \
   ella-branding.service \
   ella-branding.path
@@ -182,12 +188,10 @@ passwd -l root
 touch /var/lib/rpm/.updated
 touch /var/lib/rpm/.rpmdb
 
-# Anaconda stays installed (the live boot needs it) but never shows a launcher.
-for f in /usr/share/applications/liveinst.desktop /usr/share/applications/org.fedoraproject.AnacondaInstaller.desktop; do
-  if [ -f "$f" ]; then
-    sed -i "/^NoDisplay=/d; /^\[Desktop Entry\]/a NoDisplay=true" "$f"
-  fi
-done
+# The live boot is headless (multi-user.target): the installer service takes the
+# console straight away. The installer sets graphical.target in the *installed*
+# system during configuration, so the installed machine still starts Plasma.
+systemctl set-default multi-user.target
 
-chmod 0755 /usr/bin/ella-install /usr/bin/ella-codecs /usr/libexec/ella-branding /usr/libexec/ella/autoinstall /usr/libexec/ella/snapper-dnf /usr/libexec/ella/snapper-setup
+chmod 0755 /usr/bin/ella-install /usr/bin/ella-codecs /usr/libexec/ella-branding /usr/libexec/ella/installer-launch /usr/libexec/ella/snapper-dnf /usr/libexec/ella/snapper-setup
 echo "Ella image configuration complete"

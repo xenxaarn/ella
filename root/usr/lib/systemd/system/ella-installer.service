@@ -1,0 +1,27 @@
+[Unit]
+Description=Ella installer (live boot only; boots straight into the installer)
+ConditionKernelCommandLine=rd.live.image
+ConditionPathExists=/usr/bin/ella-install
+After=systemd-udevd.service local-fs.target
+Before=getty.service display-manager.service
+
+[Service]
+Type=simple
+# Take the console before any getty can claim it, so the installer is the only
+# thing on tty1 during a live boot. Best-effort; ignore failures.
+ExecStartPre=-/bin/systemctl --no-block stop getty@tty1.service
+ExecStartPre=-/bin/systemctl --no-block stop getty@tty2.service
+ExecStartPre=-/bin/systemctl --no-block stop getty@tty3.service
+ExecStartPre=-/bin/systemctl --no-block stop getty@tty4.service
+ExecStartPre=-/bin/systemctl --no-block stop getty@tty5.service
+ExecStartPre=-/bin/systemctl --no-block stop getty@tty6.service
+ExecStart=/usr/libexec/ella/installer-launch
+Restart=on-failure
+TTYPath=/dev/console
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

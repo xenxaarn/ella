@@ -1,2 +1,5 @@
-# Start a standard KDE Plasma live session.
-livesys_session="kde"
+# Headless live boot. No desktop session is launched: the installer
+# (ella-installer.service) takes the console straight away. The KDE packages
+# stay in the image so the *installed* system is still a full Plasma desktop;
+# only the live boot skips the graphical session.
+livesys_session=""

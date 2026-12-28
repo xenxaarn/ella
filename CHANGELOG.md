@@ -1,5 +1,25 @@
 # Changelog
 
+## 5.0
+- **Boot straight into the installer.** The live ISO no longer launches a KDE
+  Plasma desktop. It boots headless (multi-user target) and the installer takes
+  the console immediately via a new `ella-installer.service`. The KDE packages
+  remain in the image, so the *installed* system is still a full Plasma desktop
+  (the installer sets `graphical.target` in the target during configuration).
+- **Installer rebuilt in Python Textual.** The installer is no longer a bash
+  script driven by `gum`. It is now a Python package (`ella_installer`) with a
+  polished Textual TUI: welcome, account, disk, encryption, review, live-log
+  progress and done screens, plus a review hub that re-opens any setting.
+  Faster — one process, no subprocess-per-prompt — and themed to match Ella.
+- **Unattended installs preserved.** `ella-install --unattended --config FILE`
+  and the VM credential/SMBIOS flow (`installer-launch`) are unchanged; the
+  install engine is a faithful Python port of the previous on-disk logic.
+- **Stripped the live desktop tooling.** Anaconda and `gum` are removed from the
+  ISO; the image is leaner and the live boot is faster.
+- The full GRUB menu is kept; "Start Ella" now lands in the installer, with the
+  troubleshooting entries preserved.
+- Version bumped to 5.0 (Fedora 45 base unchanged).
+
 ## 0.4
 - replace kitty terminal with konsole
 - Installer: verify the installed system has `graphical.target` as its default and a display manager enabled, instead of writing an ISO that boots to a text login.
